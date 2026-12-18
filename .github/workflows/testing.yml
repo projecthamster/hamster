@@ -34,7 +34,7 @@ jobs:
           # Install a specific python version as configured
           PACKAGES="$PACKAGES python${{matrix.python-version}}"
           # Normal dependencies
-          PACKAGES="$PACKAGES gettext intltool python3-gi python3-cairo python3-gi-cairo python3-dbus libglib2.0-dev libglib2.0-bin gir1.2-gtk-4.0 gtk-update-icon-cache"
+          PACKAGES="$PACKAGES gettext intltool python3-gi python3-cairo python3-gi-cairo python3-dbus libglib2.0-dev libglib2.0-bin gir1.2-gtk-4.0 gtk-update-icon-cache xvfb"
           # For dbus-launch
           PACKAGES="$PACKAGES dbus-x11"
 
@@ -51,7 +51,7 @@ jobs:
 
       - name: Run tests
         run: |
-          dbus-launch python${{ matrix.python-version }} -m unittest
+          xvfb-run -a dbus-launch python${{ matrix.python-version }} -m unittest
 
   flake8:
     name: Run code linting and checks
@@ -88,7 +88,7 @@ jobs:
         env:
           DEBIAN_FRONTEND: noninteractive
         run: |
-          PACKAGES="flatpak flatpak-builder dbus-x11"
+          PACKAGES="flatpak flatpak-builder dbus-x11 xvfb"
 
           sudo apt-get update
           sudo apt-get install -yq ${PACKAGES}
@@ -101,7 +101,7 @@ jobs:
           flatpak-builder --repo=build/flatpak/repo build/flatpak/tmp data/org.gnome.Hamster.flatpak.yml
       - name: Run tests inside sandbox
         run: |
-          dbus-launch flatpak-builder --run build/flatpak/tmp data/org.gnome.Hamster.flatpak.yml python3 -m unittest
+          xvfb-run -a dbus-launch flatpak-builder --run build/flatpak/tmp data/org.gnome.Hamster.flatpak.yml python3 -m unittest
       - name: Export bundle and try to install it
         run: |
           mkdir -p dist
