@@ -489,6 +489,7 @@ class Overview(Controller):
             ("<Control>KP_Add", lambda w, a: self.start_new_fact(clone_selected=True, fallback=True)),
             ("Escape", lambda w, a: self.close_window()),
             ("<Control>w", lambda w, a: self.close_window()),
+            ("<Control>q", lambda w, a: self.close_window()),
         ]:
             sc.add_shortcut(gtk.Shortcut(
                 trigger=gtk.ShortcutTrigger.parse_string(trigger),
