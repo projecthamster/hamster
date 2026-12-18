@@ -85,7 +85,7 @@ class HeaderBar(gtk.HeaderBar):
 
         self.add_activity_button = gtk.Button()
         self.add_activity_button.set_icon_name("list-add-symbolic")
-        self.add_activity_button.set_tooltip_markup(_("Add activity (Ctrl-+)"))
+        self.add_activity_button.set_tooltip_markup(_("Add activity (Insert, Ctrl-+)"))
         self.pack_end(self.add_activity_button)
 
 
@@ -528,6 +528,9 @@ class Overview(Controller):
             return True
         elif keyval == gdk.KEY_Right:
             self.header_bar.time_forth.emit("clicked")
+            return True
+        elif keyval == gdk.KEY_Insert:
+            self.start_new_fact(clone_selected=True, fallback=True)
             return True
         return False
 
