@@ -1,4 +1,37 @@
-## Unreleased changes
+## Changes in 3.1.0 (unreleased)
+
+Hamster has been ported from GTK3 to GTK4. This release requires Python
+3.10 or newer and GTK 4, and the Flatpak build now uses the GNOME 51
+runtime.
+
+Highlights:
+* Port the application, UI files, widgets, preferences, editing window
+  and graphics framework to GTK4 (PR 786), including:
+  - Restored activity/category autocomplete and fixed theme colors.
+  - Reworked keyboard handling with Escape/Ctrl+W shortcuts, Ctrl+Q to
+    close the window, Enter-to-save, Delete/F2 in the tree and Insert as
+    an alternative to Ctrl-+ for adding an activity (PR 785, PR 768).
+  - Fixed dialog-based TreeView editing, calendar/date handling, tag
+    popup sizing, dark-theme totals, missing preference icons and
+    various runtime and layout regressions.
+* Update CI runners and Flatpak packaging for GTK4 dependencies and the
+  GNOME 51 runtime, and add headless GTK4 smoke tests (PR 790).
+* Fix AppStream metadata validation by merging duplicate provides and
+  removing a stray invisible character (PR 773).
+* Require whitespace before #tags extracted from the description field,
+  so URLs such as example.com/page#anchor are no longer treated as tags
+  (PR 755).
+* Automatically update the selected day/week/month/manual range when
+  the date changes (PR 763, issue 633).
+* Replace deprecated utcfromtimestamp calls with timezone-aware
+  datetime calls, and fix Python 3.12 invalid escape sequence warnings.
+* Add Georgian translation (PR 784), Arch Linux installation
+  instructions (PR 777), and remove the old window presentation
+  workaround that could cause timestamp overflows after long uptimes
+  (PR 778).
+* Change the default export filename (PR 788).
+* Small build, waf, Flatpak manifest and service-file cleanups
+  (PR 749).
 
 
 ## Changes in 3.0.3 (2023-11-19)
