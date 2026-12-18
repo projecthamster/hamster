@@ -107,15 +107,15 @@ flatpak run org.gnome.Hamster [args...]
 ### Install from sources
 
 #### Dependencies
-Hamster needs python 3.6 or newer (not included in below install
+Hamster needs python 3.10 or newer (not included in below install
 commands). Older versions are not supported.
 
 ##### Debian-based
 
-###### Ubuntu (tested in 19.04 and 18.04)
+###### Ubuntu (tested on 22.04 and newer)
 
 ```bash
-sudo apt install gettext intltool python3-gi python3-cairo python3-gi-cairo python3-distutils python3-dbus libglib2.0-dev libglib2.0-bin gir1.2-gtk-4.0 gtk-update-icon-cache
+sudo apt install gettext intltool python3-gi python3-cairo python3-gi-cairo python3-dbus libglib2.0-dev libglib2.0-bin gir1.2-gtk-4.0 gtk-update-icon-cache
 # and for documentation
 sudo apt install itstool yelp
 ```

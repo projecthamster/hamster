@@ -40,7 +40,7 @@ def configure(ctx):
         ctx.load('glib2')  # for GSettings support
 
     ctx.load('python')
-    ctx.check_python_version(minver=(3,4,0))
+    ctx.check_python_version(minver=(3, 10, 0))
 
     ctx.load('intltool')
 
