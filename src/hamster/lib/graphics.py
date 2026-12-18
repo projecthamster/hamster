@@ -985,7 +985,7 @@ class Sprite(Parent, gobject.GObject):
             return
 
         prev = self.__dict__.get(name, "hamster_graphics_no_value_really")
-        if type(prev) == type(val) and prev == val:
+        if type(prev) is type(val) and prev == val:
             return
         self.__dict__[name] = val
 

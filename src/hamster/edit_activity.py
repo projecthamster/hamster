@@ -396,4 +396,3 @@ class CustomFactController(Controller):
         else:
             runtime.storage.add_fact(self.fact)
         self.close_window()
-
