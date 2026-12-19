@@ -1,14 +1,17 @@
 """Locale-agnostic layout regression test for issue #756.
 
 Renders a real FactTree on an X display (run under xvfb-run) for every
-usable locale installed on the machine, saves a PNG screenshot per locale,
-and verifies that localized column widths fit their text.
+hamster translation in ``po/*.po`` that maps to an installed system locale,
+saves a PNG screenshot per tested locale, and verifies that localized column
+widths fit their text. Locales missing from the system are skipped; if no
+translation locale is usable, the test falls back to always-available C
+locales so basic layout is still validated (and skips only if those are
+unusable too).
 """
 
 import locale
 import os
 import struct
-import subprocess
 import sys
 import traceback
 import unittest
@@ -33,47 +36,82 @@ from hamster.lib.fact import Fact
 from hamster.widgets.facttree import FactTree
 
 
-FALLBACK_LOCALES = ("C", "C.utf8", "en_US.utf8", "de_DE.utf8")
+FALLBACK_LOCALES = ("C", "C.utf8", "POSIX")
 
 
-def _candidate_locales():
-    """Return locale candidates from `locale -a`, with a small fallback."""
-    original = locale.setlocale(locale.LC_TIME)
-    try:
-        output = subprocess.run(
-            ["locale", "-a"],
-            capture_output=True,
-            text=True,
-            check=True,
-        ).stdout
-    except (OSError, subprocess.SubprocessError):
-        names = [original] + list(FALLBACK_LOCALES)
-    else:
-        names = output.splitlines()
-
-    candidates = []
+def _translation_locale_codes():
+    """Return sorted, deduplicated translation codes from po/*.po stems."""
+    po_dir = Path(__file__).resolve().parent.parent / "po"
+    codes = []
     seen = set()
-    for name in names:
-        name = name.strip()
-        if name and name not in seen:
-            seen.add(name)
-            candidates.append(name)
-    return candidates
+    for path in sorted(po_dir.glob("*.po")):
+        code = path.stem
+        if code and code not in seen:
+            seen.add(code)
+            codes.append(code)
+    return codes
+
+
+def _candidate_locales_for_code(code):
+    """Expand a po locale code to plausible system locale names."""
+    normalized = locale.normalize(code)
+    base = normalized
+    if "." in normalized:
+        before, rest = normalized.split(".", 1)
+        modifier = "@" + rest.split("@", 1)[1] if "@" in rest else ""
+        base = before + modifier
+    if "@" in base:
+        head, modifier = base.split("@", 1)
+        suffix = "@" + modifier
+    else:
+        head = base
+        suffix = ""
+
+    candidates = [
+        head + ".UTF-8" + suffix,
+        head + ".utf8" + suffix,
+        head + suffix,
+        code,
+    ]
+    deduped = []
+    seen = set()
+    for candidate in candidates:
+        if candidate and candidate not in seen:
+            seen.add(candidate)
+            deduped.append(candidate)
+    return deduped
 
 
 def _discover_locales():
-    """Return locales accepted by setlocale(LC_TIME, ...), preserving order."""
+    """Return accepted translation locales, falling back to C locales."""
     original = locale.setlocale(locale.LC_TIME)
     usable = []
+    seen = set()
     try:
-        for name in _candidate_locales():
-            try:
-                locale.setlocale(locale.LC_TIME, name)
-            except locale.Error:
-                continue
-            finally:
-                locale.setlocale(locale.LC_TIME, original)
-            usable.append(name)
+        for code in _translation_locale_codes():
+            for name in _candidate_locales_for_code(code):
+                try:
+                    locale.setlocale(locale.LC_TIME, name)
+                except locale.Error:
+                    continue
+                finally:
+                    locale.setlocale(locale.LC_TIME, original)
+                if name not in seen:
+                    seen.add(name)
+                    usable.append(name)
+                break
+
+        if not usable:
+            for name in FALLBACK_LOCALES:
+                try:
+                    locale.setlocale(locale.LC_TIME, name)
+                except locale.Error:
+                    continue
+                finally:
+                    locale.setlocale(locale.LC_TIME, original)
+                if name not in seen:
+                    seen.add(name)
+                    usable.append(name)
     finally:
         locale.setlocale(locale.LC_TIME, original)
     return usable
