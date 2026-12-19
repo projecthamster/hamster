@@ -32,7 +32,18 @@ from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango
 from hamster.lib import datetime as dt
 from hamster.lib import graphics
 from hamster.lib.fact import Fact
+from hamster.widgets import facttree as facttree_module
 from hamster.widgets.facttree import FactTree
+
+
+class _DummyActionRow:
+    """Stand-in for the unused hover ActionRow (avoids icon loading)."""
+
+    def __init__(self):
+        self.visible = False
+        self.x = 0
+        self.y = 0
+        self.width = 50
 
 
 FALLBACK_LOCALES = ("C", "C.utf8", "POSIX")
@@ -234,122 +245,148 @@ class TestIssue756LocaleLayout(unittest.TestCase):
 
         old_locale = locale.setlocale(locale.LC_TIME)
         old_mix = graphics.Colors.mix
+        old_action_row = facttree_module.ActionRow
         result = {}
 
         try:
             graphics.Colors.mix = _opaque_mix
+            facttree_module.ActionRow = _DummyActionRow
             app = Gtk.Application(
                 application_id="org.gnome.Hamster.TestIssue756",
                 flags=Gio.ApplicationFlags.NON_UNIQUE,
             )
 
             def activate(application):
-                # GTK resets the C locale during startup; set it before drawing.
-                locale.setlocale(locale.LC_TIME, locale_name)
-                window = Gtk.ApplicationWindow(application=application)
-                window.set_default_size(700, 300)
-                tree = FactTree()
-                window.set_child(tree)
-                tree.set_facts([fact])
-                window.present()
+                try:
+                    # GTK resets the C locale during startup; set it before
+                    # drawing.
+                    locale.setlocale(locale.LC_TIME, locale_name)
+                    window = Gtk.ApplicationWindow(application=application)
+                    window.set_default_size(700, 300)
+                    tree = FactTree()
+                    window.set_child(tree)
+                    tree.set_facts([fact])
+                    window.present()
 
-                attempts = {"n": 0}
+                    attempts = {"n": 0}
 
-                def capture():
-                    attempts["n"] += 1
-                    if not (
-                        tree.get_width()
-                        and tree.visible_range is not None
-                        and tree.date_label.text
-                    ):
-                        if attempts["n"] >= 40:
-                            result["error"] = "FactTree did not render in time"
+                    def capture():
+                        attempts["n"] += 1
+                        if not (
+                            tree.get_width()
+                            and tree.visible_range is not None
+                            and tree.date_label.text
+                        ):
+                            if attempts["n"] >= 40:
+                                result["error"] = (
+                                    "FactTree did not render in time"
+                                )
+                                application.quit()
+                                return False
+                            return True
+
+                        try:
+                            date_layout = tree.date_label.layout
+                            tree.fact_row.set_fact(fact)
+
+                            result.update(
+                                {
+                                    "date_text": tree.date_label.text,
+                                    "date_text_width": (
+                                        date_layout.get_pixel_size()[0]
+                                    ),
+                                    "date_layout_width": date_layout.get_width()
+                                    / Pango.SCALE,
+                                    "date_x": tree.date_label.x,
+                                    "time_width": (
+                                        tree.fact_row.time_label.layout
+                                        .get_pixel_size()[0]
+                                    ),
+                                    "activity_x": (
+                                        tree.fact_row.activity_label.x
+                                    ),
+                                    "width": tree.get_width(),
+                                    "height": tree.get_height(),
+                                }
+                            )
+
+                            canvas_width = tree.get_width()
+                            canvas_height = tree.get_height()
+                            surface = cairo.ImageSurface(
+                                cairo.FORMAT_ARGB32,
+                                canvas_width,
+                                canvas_height,
+                            )
+                            context = cairo.Context(surface)
+                            success, bg = tree.style.lookup_color(
+                                "theme_bg_color"
+                            )
+                            if success:
+                                context.set_source_rgba(
+                                    bg.red, bg.green, bg.blue, bg.alpha
+                                )
+                            else:
+                                context.set_source_rgb(1, 1, 1)
+                            context.paint()
+                            tree._do_draw(
+                                tree, context, canvas_width, canvas_height
+                            )
+                            surface.write_to_png(str(screenshot))
+
+                            pixbuf = GdkPixbuf.Pixbuf.new_from_file(
+                                str(screenshot)
+                            )
+                            width = pixbuf.get_width()
+                            height = pixbuf.get_height()
+                            rowstride = pixbuf.get_rowstride()
+                            channels = pixbuf.get_n_channels()
+                            pixels = pixbuf.get_pixels()
+
+                            def rgb_at(x, y):
+                                offset = y * rowstride + x * channels
+                                return pixels[offset:offset + 3]
+
+                            background = rgb_at(5, height - 10)
+                            ink = []
+                            for y in range(min(60, height)):
+                                for x in range(105):
+                                    rgb = rgb_at(x, y)
+                                    if any(
+                                        abs(
+                                            rgb[channel]
+                                            - background[channel]
+                                        )
+                                        > 20
+                                        for channel in range(3)
+                                    ):
+                                        ink.append((x, y))
+                            if ink:
+                                result["ink_bbox"] = (
+                                    min(x for x, _ in ink),
+                                    min(y for _, y in ink),
+                                    max(x for x, _ in ink),
+                                    max(y for _, y in ink),
+                                )
+                                result["ink_pixels"] = len(ink)
+                            else:
+                                result["ink_bbox"] = None
+                                result["ink_pixels"] = 0
+                        except Exception:
+                            result["error"] = traceback.format_exc()
+                        finally:
                             application.quit()
-                            return False
-                        return True
+                        return False
 
-                    try:
-                        date_layout = tree.date_label.layout
-                        tree.fact_row.set_fact(fact)
-
-                        result.update(
-                            {
-                                "date_text": tree.date_label.text,
-                                "date_text_width": date_layout.get_pixel_size()[0],
-                                "date_layout_width": date_layout.get_width()
-                                / Pango.SCALE,
-                                "date_x": tree.date_label.x,
-                                "time_width": tree.fact_row.time_label.layout.get_pixel_size()[0],
-                                "activity_x": tree.fact_row.activity_label.x,
-                                "width": tree.get_width(),
-                                "height": tree.get_height(),
-                            }
-                        )
-
-                        canvas_width = tree.get_width()
-                        canvas_height = tree.get_height()
-                        surface = cairo.ImageSurface(
-                            cairo.FORMAT_ARGB32,
-                            canvas_width,
-                            canvas_height,
-                        )
-                        context = cairo.Context(surface)
-                        success, bg = tree.style.lookup_color("theme_bg_color")
-                        if success:
-                            context.set_source_rgba(
-                                bg.red, bg.green, bg.blue, bg.alpha
-                            )
-                        else:
-                            context.set_source_rgb(1, 1, 1)
-                        context.paint()
-                        tree._do_draw(
-                            tree, context, canvas_width, canvas_height
-                        )
-                        surface.write_to_png(str(screenshot))
-
-                        pixbuf = GdkPixbuf.Pixbuf.new_from_file(str(screenshot))
-                        width, height = pixbuf.get_width(), pixbuf.get_height()
-                        rowstride = pixbuf.get_rowstride()
-                        channels = pixbuf.get_n_channels()
-                        pixels = pixbuf.get_pixels()
-
-                        def rgb_at(x, y):
-                            offset = y * rowstride + x * channels
-                            return pixels[offset:offset + 3]
-
-                        background = rgb_at(5, height - 10)
-                        ink = []
-                        for y in range(min(60, height)):
-                            for x in range(105):
-                                rgb = rgb_at(x, y)
-                                if any(
-                                    abs(rgb[channel] - background[channel]) > 20
-                                    for channel in range(3)
-                                ):
-                                    ink.append((x, y))
-                        if ink:
-                            result["ink_bbox"] = (
-                                min(x for x, _ in ink),
-                                min(y for _, y in ink),
-                                max(x for x, _ in ink),
-                                max(y for _, y in ink),
-                            )
-                            result["ink_pixels"] = len(ink)
-                        else:
-                            result["ink_bbox"] = None
-                            result["ink_pixels"] = 0
-                    except Exception:
-                        result["error"] = traceback.format_exc()
-                    finally:
-                        application.quit()
-                    return False
-
-                GLib.timeout_add(100, capture)
+                    GLib.timeout_add(100, capture)
+                except Exception:
+                    result["error"] = traceback.format_exc()
+                    application.quit()
 
             app.connect("activate", activate)
             app.run([])
         finally:
             graphics.Colors.mix = old_mix
+            facttree_module.ActionRow = old_action_row
             locale.setlocale(locale.LC_TIME, old_locale)
 
         context = f"locale={locale_name}, screenshot={screenshot}"
