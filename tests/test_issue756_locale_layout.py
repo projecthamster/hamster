@@ -19,16 +19,15 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
+import cairo
 import gi
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Gdk", "4.0")
-gi.require_version("Gsk", "4.0")
-gi.require_version("Graphene", "1.0")
 gi.require_version("Pango", "1.0")
 gi.require_version("PangoCairo", "1.0")
 
-from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Graphene, Gtk, Pango
+from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango
 
 from hamster.lib import datetime as dt
 from hamster.lib import graphics
@@ -287,20 +286,26 @@ class TestIssue756LocaleLayout(unittest.TestCase):
                             }
                         )
 
-                        paintable = Gtk.WidgetPaintable.new(tree)
-                        snapshot = Gtk.Snapshot()
-                        paintable.snapshot(
-                            snapshot, tree.get_width(), tree.get_height()
+                        canvas_width = tree.get_width()
+                        canvas_height = tree.get_height()
+                        surface = cairo.ImageSurface(
+                            cairo.FORMAT_ARGB32,
+                            canvas_width,
+                            canvas_height,
                         )
-                        node = snapshot.to_node()
-                        renderer = window.get_native().get_renderer()
-                        texture = renderer.render_texture(
-                            node,
-                            Graphene.Rect().init(
-                                0, 0, tree.get_width(), tree.get_height()
-                            ),
+                        context = cairo.Context(surface)
+                        success, bg = tree.style.lookup_color("theme_bg_color")
+                        if success:
+                            context.set_source_rgba(
+                                bg.red, bg.green, bg.blue, bg.alpha
+                            )
+                        else:
+                            context.set_source_rgb(1, 1, 1)
+                        context.paint()
+                        tree._do_draw(
+                            tree, context, canvas_width, canvas_height
                         )
-                        texture.save_to_png(str(screenshot))
+                        surface.write_to_png(str(screenshot))
 
                         pixbuf = GdkPixbuf.Pixbuf.new_from_file(str(screenshot))
                         width, height = pixbuf.get_width(), pixbuf.get_height()
