@@ -1,12 +1,14 @@
-"""German-locale layout regression test for issue #756.
+"""Locale-agnostic layout regression test for issue #756.
 
-Renders a real FactTree on an X display (run under xvfb-run), saves a PNG
-screenshot, and verifies that localized column widths fit their text.
+Renders a real FactTree on an X display (run under xvfb-run) for every
+usable locale installed on the machine, saves a PNG screenshot per locale,
+and verifies that localized column widths fit their text.
 """
 
 import locale
 import os
 import struct
+import subprocess
 import sys
 import traceback
 import unittest
@@ -31,20 +33,66 @@ from hamster.lib.fact import Fact
 from hamster.widgets.facttree import FactTree
 
 
-DE_LOCALES = ("de_DE.UTF-8", "de_DE.utf8", "de_DE")
+FALLBACK_LOCALES = ("C", "C.utf8", "en_US.utf8", "de_DE.utf8")
 
 
-def _find_german_locale():
+def _candidate_locales():
+    """Return locale candidates from `locale -a`, with a small fallback."""
     original = locale.setlocale(locale.LC_TIME)
-    for name in DE_LOCALES:
-        try:
-            locale.setlocale(locale.LC_TIME, name)
-            return name
-        except locale.Error:
-            pass
-        finally:
-            locale.setlocale(locale.LC_TIME, original)
-    return None
+    try:
+        output = subprocess.run(
+            ["locale", "-a"],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout
+    except (OSError, subprocess.SubprocessError):
+        names = [original] + list(FALLBACK_LOCALES)
+    else:
+        names = output.splitlines()
+
+    candidates = []
+    seen = set()
+    for name in names:
+        name = name.strip()
+        if name and name not in seen:
+            seen.add(name)
+            candidates.append(name)
+    return candidates
+
+
+def _discover_locales():
+    """Return locales accepted by setlocale(LC_TIME, ...), preserving order."""
+    original = locale.setlocale(locale.LC_TIME)
+    usable = []
+    try:
+        for name in _candidate_locales():
+            try:
+                locale.setlocale(locale.LC_TIME, name)
+            except locale.Error:
+                continue
+            finally:
+                locale.setlocale(locale.LC_TIME, original)
+            usable.append(name)
+    finally:
+        locale.setlocale(locale.LC_TIME, original)
+    return usable
+
+
+def _localized_strings(when, locale_name):
+    """Compute localized weekday and month/day strings for `when`."""
+    original = locale.setlocale(locale.LC_TIME)
+    try:
+        locale.setlocale(locale.LC_TIME, locale_name)
+        return when.strftime("%A"), when.strftime("%b %d")
+    finally:
+        locale.setlocale(locale.LC_TIME, original)
+
+
+def _sanitize_locale(locale_name):
+    return "".join(
+        char if char.isalnum() or char == "_" else "_" for char in locale_name
+    )
 
 
 def _opaque_mix(ca, cb, xb):
@@ -61,31 +109,40 @@ def _opaque_mix(ca, cb, xb):
     return rgba
 
 
-class TestIssue756GermanLocaleLayout(unittest.TestCase):
+class TestIssue756LocaleLayout(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         if not os.environ.get("DISPLAY"):
             raise unittest.SkipTest("needs an X display (run under xvfb-run)")
-        cls.locale_name = _find_german_locale()
-        if cls.locale_name is None:
-            raise unittest.SkipTest("German locale (de_DE) is not installed")
+        cls.locales = _discover_locales()
+        if not cls.locales:
+            raise unittest.SkipTest("no usable locales installed")
+        repo_root = Path(__file__).resolve().parent.parent
+        cls.artifact_dir = Path(
+            os.environ.get("HAMSTER_TEST_ARTIFACT_DIR")
+            or repo_root / "build" / "test-artifacts"
+        )
+        cls.artifact_dir.mkdir(parents=True, exist_ok=True)
 
-    def test_german_columns_fit_localized_text(self):
-        # 2026-12-17 is a Thursday; German %A is the long "Donnerstag".
+    def test_columns_fit_localized_text_across_locales(self):
         fact = Fact(
             activity="Locale layout test",
             category="Prüfung",
             start_time=dt.datetime(2026, 12, 17, 9, 0),
             end_time=dt.datetime(2026, 12, 17, 10, 0),
         )
+        ref_date = dt.datetime(2026, 12, 17, 9, 0)
 
-        repo_root = Path(__file__).resolve().parent.parent
-        artifact_dir = Path(
-            os.environ.get("HAMSTER_TEST_ARTIFACT_DIR")
-            or repo_root / "build" / "test-artifacts"
+        for locale_name in self.locales:
+            with self.subTest(locale=locale_name):
+                self._check_locale(locale_name, fact, ref_date)
+
+    def _check_locale(self, locale_name, fact, ref_date):
+        weekday, monthday = _localized_strings(ref_date, locale_name)
+        screenshot = (
+            self.artifact_dir
+            / f"issue756_{_sanitize_locale(locale_name)}.png"
         )
-        artifact_dir.mkdir(parents=True, exist_ok=True)
-        screenshot = artifact_dir / "issue756_de_DE.png"
 
         old_locale = locale.setlocale(locale.LC_TIME)
         old_mix = graphics.Colors.mix
@@ -100,7 +157,7 @@ class TestIssue756GermanLocaleLayout(unittest.TestCase):
 
             def activate(application):
                 # GTK resets the C locale during startup; set it before drawing.
-                locale.setlocale(locale.LC_TIME, self.locale_name)
+                locale.setlocale(locale.LC_TIME, locale_name)
                 window = Gtk.ApplicationWindow(application=application)
                 window.set_default_size(700, 300)
                 tree = FactTree()
@@ -201,38 +258,52 @@ class TestIssue756GermanLocaleLayout(unittest.TestCase):
             graphics.Colors.mix = old_mix
             locale.setlocale(locale.LC_TIME, old_locale)
 
-        self.assertNotIn("error", result, result.get("error"))
-        self.assertTrue(screenshot.is_file(), f"screenshot missing: {screenshot}")
+        context = f"locale={locale_name}, screenshot={screenshot}"
+        self.assertNotIn("error", result, f"{context}: {result.get('error')}")
+        self.assertTrue(screenshot.is_file(), f"{context}: screenshot missing")
         png = screenshot.read_bytes()
-        self.assertEqual(png[:8], b"\x89PNG\r\n\x1a\n")
+        self.assertEqual(png[:8], b"\x89PNG\r\n\x1a\n", f"{context}: bad PNG header")
         png_width, png_height = struct.unpack(">II", png[16:24])
-        self.assertEqual((png_width, png_height), (result["width"], result["height"]))
+        self.assertEqual(
+            (png_width, png_height),
+            (result["width"], result["height"]),
+            f"{context}: PNG dimensions mismatch",
+        )
 
-        self.assertIn("Donnerstag", result["date_text"])
-        self.assertIn("Dez 17", result["date_text"])
+        self.assertIn(
+            weekday,
+            result["date_text"],
+            f"{context}: weekday {weekday!r} missing from "
+            f"{result['date_text']!r}",
+        )
+        self.assertIn(
+            monthday,
+            result["date_text"],
+            f"{context}: month/day {monthday!r} missing from "
+            f"{result['date_text']!r}",
+        )
         self.assertIsNotNone(
             result["ink_bbox"],
-            f"no localized date text pixels found in screenshot: {screenshot}",
+            f"{context}: no localized date text pixels found in screenshot",
         )
         self.assertGreater(
             result["ink_pixels"],
             100,
-            f"too few date label pixels rendered in screenshot: {screenshot}",
+            f"{context}: too few date label pixels rendered in screenshot",
         )
         self.assertGreaterEqual(
             result["date_layout_width"],
             result["date_text_width"],
-            "German weekday does not fit the date label: "
+            f"{context}: localized date does not fit the date label: "
             f"{result['date_text']!r} needs {result['date_text_width']}px, "
-            f"label allocates {result['date_layout_width']}px; "
-            f"screenshot: {screenshot}",
+            f"label allocates {result['date_layout_width']}px",
         )
         self.assertGreaterEqual(
             result["activity_x"],
             result["time_width"] + 5,
-            "Time column overlaps the activity column; "
+            f"{context}: time column overlaps the activity column; "
             f"time width={result['time_width']}px, activity starts at "
-            f"x={result['activity_x']}px; screenshot: {screenshot}",
+            f"x={result['activity_x']}px",
         )
 
 
