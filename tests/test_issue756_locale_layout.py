@@ -177,6 +177,10 @@ def _opaque_mix(ca, cb, xb):
 class TestIssue756LocaleLayout(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        if Path("/.flatpak-info").exists() or os.environ.get("FLATPAK_ID"):
+            raise unittest.SkipTest(
+                "locale layout test is omitted in Flatpak sandbox"
+            )
         if not os.environ.get("DISPLAY"):
             raise unittest.SkipTest("needs an X display (run under xvfb-run)")
         cls.locales, skipped_codes, fallback_used = _discover_locales()
@@ -342,22 +346,18 @@ class TestIssue756LocaleLayout(unittest.TestCase):
                             surface_format = png_surface.get_format()
                             pixels = bytes(png_surface.get_data())
 
-                            if surface_format == cairo.FORMAT_ARGB32:
-                                bytes_per_pixel = 4
-                            elif surface_format == cairo.FORMAT_RGB24:
-                                bytes_per_pixel = (
-                                    3 if stride == width * 3 else 4
-                                )
-                            else:
+                            if surface_format not in (
+                                cairo.FORMAT_ARGB32,
+                                cairo.FORMAT_RGB24,
+                            ):
                                 raise AssertionError(
                                     "unexpected PNG surface format "
                                     f"{surface_format}"
                                 )
+                            bytes_per_pixel = 4
 
                             def rgb_at(x, y):
                                 offset = y * stride + x * bytes_per_pixel
-                                if bytes_per_pixel == 3:
-                                    return pixels[offset:offset + 3]
                                 if sys.byteorder == "little":
                                     return bytes(
                                         (
