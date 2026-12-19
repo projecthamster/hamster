@@ -175,6 +175,7 @@ class FactRow(object):
         if fact.end_time:
             time_label += fact.end_time.strftime(" %H:%M")
         self.time_label.set_text(time_label)
+        self.activity_label.x = self.time_label.layout.get_pixel_size()[0] + 10
 
         self.activity_label.set_text(stuff.escape_pango(fact.activity))
 
@@ -304,8 +305,28 @@ class FactTree(graphics.Scene, gtk.Scrollable):
         fontdesc = pango.FontDescription(graphics._font_desc)
         fontdesc.set_weight(pango.Weight.BOLD)
         self.date_label.layout.set_alignment(pango.Alignment.RIGHT)
-        self.date_label.layout.set_width(80 * pango.SCALE)
         self.date_label.layout.set_font_description(fontdesc)
+
+        # Measure the widest localized weekday and month-day strings so the
+        # date column adapts to the locale and font without clipping.
+        date_text_width = 0
+        reference_date = dt.date(2026, 1, 5)
+        for offset in range(7):
+            day = reference_date + dt.timedelta(days=offset)
+            self.date_label.set_text(day.strftime("%A"))
+            date_text_width = max(date_text_width,
+                                  self.date_label.layout.get_pixel_size()[0])
+        for month in range(1, 13):
+            day = dt.date(2026, month, 28)
+            self.date_label.set_text(day.strftime("%b %d"))
+            date_text_width = max(date_text_width,
+                                  self.date_label.layout.get_pixel_size()[0])
+
+        self.date_label.layout.set_width(date_text_width * pango.SCALE)
+        date_column_padding = 15
+        self.date_column_width = max(105,
+                                     self.date_label.x + date_text_width
+                                     + date_column_padding)
 
         self.fact_row = FactRow()
 
@@ -574,7 +595,7 @@ class FactTree(graphics.Scene, gtk.Scrollable):
 
     def on_resize(self, scene, event):
         self.set_row_heights()
-        self.fact_row.width = self.width - 105
+        self.fact_row.width = self.width - self.date_column_width
         self.on_scroll()
 
     def on_scroll_value_changed(self, scroll):
@@ -632,7 +653,7 @@ class FactTree(graphics.Scene, gtk.Scrollable):
         g.translate(0.5, 0.5)
 
         date_bg_color = self.colors.mix(colors["normal_bg"], colors["normal"], 0.15)
-        g.fill_area(0, 0, 105, self.height, date_bg_color)
+        g.fill_area(0, 0, self.date_column_width, self.height, date_bg_color)
 
         y = int(self.y)
 
@@ -642,7 +663,7 @@ class FactTree(graphics.Scene, gtk.Scrollable):
             g.set_color(colors["normal"])
             self.date_label.show(g, rec['day'].strftime("%A\n%b %d"))
 
-            g.translate(105, 0)
+            g.translate(self.date_column_width, 0)
             for fact in rec['facts']:
                 is_selected = (self.current_fact is not None
                                and fact.id == self.current_fact.id)
