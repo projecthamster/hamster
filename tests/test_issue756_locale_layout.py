@@ -27,7 +27,7 @@ gi.require_version("Gdk", "4.0")
 gi.require_version("Pango", "1.0")
 gi.require_version("PangoCairo", "1.0")
 
-from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango
+from gi.repository import Gdk, Gio, GLib, Gtk, Pango
 
 from hamster.lib import datetime as dt
 from hamster.lib import graphics
@@ -333,18 +333,46 @@ class TestIssue756LocaleLayout(unittest.TestCase):
                             )
                             surface.write_to_png(str(screenshot))
 
-                            pixbuf = GdkPixbuf.Pixbuf.new_from_file(
+                            png_surface = cairo.ImageSurface.create_from_png(
                                 str(screenshot)
                             )
-                            width = pixbuf.get_width()
-                            height = pixbuf.get_height()
-                            rowstride = pixbuf.get_rowstride()
-                            channels = pixbuf.get_n_channels()
-                            pixels = pixbuf.get_pixels()
+                            width = png_surface.get_width()
+                            height = png_surface.get_height()
+                            stride = png_surface.get_stride()
+                            surface_format = png_surface.get_format()
+                            pixels = bytes(png_surface.get_data())
+
+                            if surface_format == cairo.FORMAT_ARGB32:
+                                bytes_per_pixel = 4
+                            elif surface_format == cairo.FORMAT_RGB24:
+                                bytes_per_pixel = (
+                                    3 if stride == width * 3 else 4
+                                )
+                            else:
+                                raise AssertionError(
+                                    "unexpected PNG surface format "
+                                    f"{surface_format}"
+                                )
 
                             def rgb_at(x, y):
-                                offset = y * rowstride + x * channels
-                                return pixels[offset:offset + 3]
+                                offset = y * stride + x * bytes_per_pixel
+                                if bytes_per_pixel == 3:
+                                    return pixels[offset:offset + 3]
+                                if sys.byteorder == "little":
+                                    return bytes(
+                                        (
+                                            pixels[offset + 2],
+                                            pixels[offset + 1],
+                                            pixels[offset],
+                                        )
+                                    )
+                                return bytes(
+                                    (
+                                        pixels[offset + 1],
+                                        pixels[offset + 2],
+                                        pixels[offset + 3],
+                                    )
+                                )
 
                             background = rgb_at(5, height - 10)
                             ink = []
