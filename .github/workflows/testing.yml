@@ -34,7 +34,7 @@ jobs:
           # Install a specific python version as configured
           PACKAGES="$PACKAGES python${{matrix.python-version}}"
           # Normal dependencies
-          PACKAGES="$PACKAGES gettext intltool python3-gi python3-cairo python3-gi-cairo python3-dbus libglib2.0-dev libglib2.0-bin gir1.2-gtk-4.0 gtk-update-icon-cache xvfb"
+          PACKAGES="$PACKAGES gettext intltool python3-gi python3-cairo python3-gi-cairo python3-dbus libglib2.0-dev libglib2.0-bin gir1.2-gtk-4.0 gtk-update-icon-cache xvfb locales"
           # For dbus-launch
           PACKAGES="$PACKAGES dbus-x11"
 
@@ -48,6 +48,10 @@ jobs:
         run: |
           ./waf configure build
           sudo ./waf install
+
+      - name: Generate test locales
+        run: |
+          sudo locale-gen de_DE.UTF-8 ru_RU.UTF-8 ja_JP.UTF-8 ar_EG.UTF-8
 
       - name: Run tests
         run: |

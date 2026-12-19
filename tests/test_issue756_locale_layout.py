@@ -83,10 +83,12 @@ def _candidate_locales_for_code(code):
 
 
 def _discover_locales():
-    """Return accepted translation locales, falling back to C locales."""
+    """Return accepted locales, skipped po codes, and fallback flag."""
     original = locale.setlocale(locale.LC_TIME)
     usable = []
     seen = set()
+    skipped = []
+    fallback_used = False
     try:
         for code in _translation_locale_codes():
             for name in _candidate_locales_for_code(code):
@@ -100,8 +102,11 @@ def _discover_locales():
                     seen.add(name)
                     usable.append(name)
                 break
+            else:
+                skipped.append(code)
 
         if not usable:
+            fallback_used = True
             for name in FALLBACK_LOCALES:
                 try:
                     locale.setlocale(locale.LC_TIME, name)
@@ -114,7 +119,7 @@ def _discover_locales():
                     usable.append(name)
     finally:
         locale.setlocale(locale.LC_TIME, original)
-    return usable
+    return usable, skipped, fallback_used
 
 
 def _localized_strings(when, locale_name):
@@ -152,7 +157,41 @@ class TestIssue756LocaleLayout(unittest.TestCase):
     def setUpClass(cls):
         if not os.environ.get("DISPLAY"):
             raise unittest.SkipTest("needs an X display (run under xvfb-run)")
-        cls.locales = _discover_locales()
+        cls.locales, skipped_codes, fallback_used = _discover_locales()
+        print(
+            "issue756: tested locales: "
+            + (", ".join(cls.locales) or "(none)"),
+            file=sys.stderr,
+        )
+        if fallback_used:
+            print(
+                "issue756: C/C.utf8/POSIX fallback used, tested locales: "
+                + (", ".join(cls.locales) or "(none)"),
+                file=sys.stderr,
+            )
+        if skipped_codes:
+            print(
+                "issue756: skipped po/*.po codes with no usable system "
+                "locale: " + ", ".join(skipped_codes),
+                file=sys.stderr,
+            )
+        else:
+            print(
+                "issue756: skipped po/*.po codes: none",
+                file=sys.stderr,
+            )
+        non_fallback_locales = [
+            name for name in cls.locales if name not in FALLBACK_LOCALES
+        ]
+        if os.environ.get("CI") and not non_fallback_locales:
+            raise AssertionError(
+                "issue756 CI safeguard: no non-C translation locale ran; "
+                f"tested locales={cls.locales!r}; "
+                "skipped po/*.po codes="
+                f"{skipped_codes!r}. Install/generate translation locales "
+                "(e.g. de_DE.UTF-8 ru_RU.UTF-8 ja_JP.UTF-8 ar_EG.UTF-8) "
+                "in CI."
+            )
         if not cls.locales:
             raise unittest.SkipTest("no usable locales installed")
         repo_root = Path(__file__).resolve().parent.parent
