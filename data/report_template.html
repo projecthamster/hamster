@@ -4,10 +4,6 @@
 <head>
     <meta http-equiv="content-type" content="text/html; charset=utf-8" />
     <meta name="author" content="hamster" />
-    <script type="text/javascript" src="http://ajax.googleapis.com/ajax/libs/jquery/1.4.2/jquery.min.js"></script>
-    <script type="text/javascript" src="http://ajax.googleapis.com/ajax/libs/jqueryui/1.8.2/jquery-ui.min.js"></script>
-    <link type="text/css" href="http://ajax.googleapis.com/ajax/libs/jqueryui/1.8.2/themes/base/jquery-ui.css" rel="stylesheet" />
-
 
     <title>$title</title>
     <style type="text/css">
@@ -121,14 +117,6 @@
     </style>
 
     <style type="text/css" media="print">
-        div#tabs ul {
-            display: none;
-        }
-
-        div#tabs {
-            border: none;
-        }
-
         div.by_day_controls {
             display: none;
         }
@@ -142,7 +130,7 @@
         var facts = $facts;
 
         function showChart(target, data) {
-            totals = []
+            var totals = [];
             // turn object into a list of tuples and convert durations from seconds to hours
             var max_duration = 0;
             for (var key in data) {
@@ -153,44 +141,48 @@
             }
 
             // sort by duration descending
-            totals.sort(function compare(a,b) {return b[1] - a[1]})
+            totals.sort(function compare(a, b) { return b[1] - a[1]; });
 
             // create the HTML
-            var table = $("<table class='chart' style='width:100%' />")
-            for (var i=0; i < totals.length; i++) {
+            var table = document.createElement("table");
+            table.className = "chart";
+            table.style.width = "100%";
+            for (var i = 0; i < totals.length; i++) {
                 var total = totals[i];
 
-                var row = $("<tr />");
-                var label = $("<td />");
+                var row = document.createElement("tr");
+                var label = document.createElement("td");
 
-                label.text(total[0]);
-                row.append(label);
+                label.textContent = total[0];
+                row.appendChild(label);
 
 
                 var duration = Math.round(total[1] * 10) / 10; // round to one decimal
-                var duration_label = $("<td />");
-                duration_label.text(duration);
-                row.append(duration_label);
+                var duration_label = document.createElement("td");
+                duration_label.textContent = duration;
+                row.appendChild(duration_label);
 
 
-                var bar_col = $("<td class='bar_col' />");
-                var bar = $("<div class='bar'>&nbsp;</div>");
-                bar.width(total[1] / max_duration * 100);
-                bar_col.append(bar);
-                row.append(bar_col);
+                var bar_col = document.createElement("td");
+                bar_col.className = "bar_col";
+                var bar = document.createElement("div");
+                bar.className = "bar";
+                bar.textContent = "\u00a0";
+                bar.style.width = total[1] / max_duration * 100 + "px";
+                bar_col.appendChild(bar);
+                row.appendChild(bar_col);
 
-                table.append(row);
+                table.appendChild(row);
             }
 
-            target.append(table);
-
+            target.appendChild(table);
         }
 
-        $(document).ready(function() {
+        document.addEventListener("DOMContentLoaded", function () {
             var categoryTotals = {};
             var activityTotals = {};
             var tagTotals = {};
-            var dateTotals = {}
+            var dateTotals = {};
 
             function add(list, key, value) {
                 list[key] = list[key] || 0;
@@ -198,28 +190,27 @@
             }
 
             var grandTotal = 0;
-            for (var i=0; i < facts.length; i++) {
+            for (var i = 0; i < facts.length; i++) {
                 var fact = facts[i];
 
-                add(dateTotals, fact.date, fact.delta)
-                add(categoryTotals, fact.category, fact.delta)
-                add(activityTotals, fact.activity, fact.delta)
+                add(dateTotals, fact.date, fact.delta);
+                add(categoryTotals, fact.category, fact.delta);
+                add(activityTotals, fact.activity, fact.delta);
 
-                for (var j=0; j < fact.tags.length; j++) {
-                    add(tagTotals, fact.tags[j], fact.delta)
+                for (var j = 0; j < fact.tags.length; j++) {
+                    add(tagTotals, fact.tags[j], fact.delta);
                 }
 
                 grandTotal += fact.delta;
             }
 
             grandTotal = Math.round(grandTotal / 60 / 60 * 10) / 10;
-            $("#grand_total").text("(" + grandTotal + ")");
+            document.getElementById("grand_total").textContent = "(" + grandTotal + ")";
 
 
-
-            showChart($("#category_chart"), categoryTotals)
-            showChart($("#activity_chart"), activityTotals)
-            showChart($("#tag_chart"), tagTotals)
+            showChart(document.getElementById("category_chart"), categoryTotals);
+            showChart(document.getElementById("activity_chart"), activityTotals);
+            showChart(document.getElementById("tag_chart"), tagTotals);
 
 
             // create the by-day chart
@@ -228,72 +219,87 @@
 
             var dates = [];
             var dateMax = 0;
-            for (var i=startDate; i <= endDate; i += 24 * 60 * 60) {
+            for (var i = startDate; i <= endDate; i += 24 * 60 * 60) {
                 var duration = dateTotals[i] || 0;
                 dateMax = Math.max(dateMax, duration);
-                dates.push([new Date(i), duration])
+                dates.push([new Date(i), duration]);
             }
 
-            var table = $("<table />")
-            var row = $("<tr />");
-            for (var i=0; i<dates.length; i++) {
+            var table = document.createElement("table");
+            var row = document.createElement("tr");
+            for (var i = 0; i < dates.length; i++) {
                 var date = dates[i];
-                var col = $("<td />");
+                var col = document.createElement("td");
 
-                var bar = $("<div class='bar'>&nbsp;</div>");
+                var bar = document.createElement("div");
+                bar.className = "bar";
+                bar.textContent = "\u00a0";
                 var bar_height = date[1] / dateMax * 70;
-                if (bar_height < 1)
-                    bar.height(1);
-                else
-                    bar.height(bar_height)
+                if (bar_height < 1) {
+                    bar.style.height = "1px";
+                } else {
+                    bar.style.height = bar_height + "px";
+                }
 
-                col.append(bar);
-                row.append(col);
+                col.appendChild(bar);
+                row.appendChild(col);
             }
-            table.append(row);
-            $("#date_chart").append(table);
+            table.appendChild(row);
+            document.getElementById("date_chart").appendChild(table);
 
 
-
-            $("#activity_log_link").click(function() {
-                $("#activity_log").toggle();
+            document.getElementById("activity_log_link").addEventListener("click", function (event) {
+                var log = document.getElementById("activity_log");
+                if (log.style.display === "block") {
+                    log.style.display = "none";
+                } else {
+                    log.style.display = "block";
+                }
+                event.preventDefault();
                 return false;
-            })
+            });
 
             populateFactTable();
 
 
-            $(".by_day_controls input").click(function(){
-                populateFactTable();
-            });
+            var controls = document.querySelectorAll(".by_day_controls input");
+            for (var i = 0; i < controls.length; i++) {
+                controls[i].addEventListener("change", function () {
+                    populateFactTable();
+                });
+            }
         });
 
 
         function populateFactTable() {
             // fill fact rows
-            var table = $("#date_facts");
-            table.empty();
+            var table = document.getElementById("date_facts");
+            while (table.firstChild) {
+                table.removeChild(table.firstChild);
+            }
 
             var dateFacts = $date_facts;
 
             // determine if we will be doing any internal counting
             var keys = [];
-            if ($("#show_activities")[0].checked)
+            if (document.getElementById("show_activities").checked) {
                 keys.push("activity");
+            }
 
-            if ($("#show_categories")[0].checked)
+            if (document.getElementById("show_categories").checked) {
                 keys.push("category");
+            }
 
-            if ($("#show_tags")[0].checked)
+            if (document.getElementById("show_tags").checked) {
                 keys.push("tags");
-
+            }
 
 
             for (var i in dateFacts) {
                 var dateString = dateFacts[i][0];
                 var dateTotal = 0;
 
-                var factTotals = {}
+                var factTotals = {};
                 for (var j in dateFacts[i][1]) {
                     var fact = dateFacts[i][1][j];
                     fact.tags = fact.tags.join(", ");
@@ -301,7 +307,7 @@
                     if (keys.length > 0) {
                         var key = [];
                         for (var k in keys) {
-                            key.push(fact[keys[k]])
+                            key.push(fact[keys[k]]);
                         }
 
                         key = key.join(" - ");
@@ -314,14 +320,26 @@
                 }
 
                 dateTotal = Math.round(dateTotal / 60 / 60 * 10) / 10;
-                table.append("<tr><th>" + dateString + "</th><th>" + dateTotal +"</th></tr>");
+                var dateRow = document.createElement("tr");
+                var dateHeading = document.createElement("th");
+                dateHeading.textContent = dateString;
+                dateRow.appendChild(dateHeading);
+                var dateTotalHeading = document.createElement("th");
+                dateTotalHeading.textContent = dateTotal;
+                dateRow.appendChild(dateTotalHeading);
+                table.appendChild(dateRow);
 
                 for (var key in factTotals) {
-                    keyTotal = Math.round(factTotals[key] / 60 / 60 * 10) / 10;
-                    table.append("<tr><td>" + key + "</td><td>" + keyTotal +"</td></tr>");
+                    var keyTotal = Math.round(factTotals[key] / 60 / 60 * 10) / 10;
+                    var factRow = document.createElement("tr");
+                    var keyCell = document.createElement("td");
+                    keyCell.textContent = key;
+                    factRow.appendChild(keyCell);
+                    var keyTotalCell = document.createElement("td");
+                    keyTotalCell.textContent = keyTotal;
+                    factRow.appendChild(keyTotalCell);
+                    table.appendChild(factRow);
                 }
-
-
             }
         }
     </script>

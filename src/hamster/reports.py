@@ -312,8 +312,8 @@ class HTMLWriter(ReportWriter):
 
             start_date = timegm(self.start_date.timetuple()),
             end_date = timegm(self.end_date.timetuple()),
-            facts = json_dumps([fact.as_dict() for fact in facts]),
-            date_facts = json_dumps(date_facts),
+            facts = json_dumps([fact.as_dict() for fact in facts]).replace("</", "<\\/"),
+            date_facts = json_dumps(date_facts).replace("</", "<\\/"),
 
             all_activities_rows = "\n".join(self.fact_rows)
         )
