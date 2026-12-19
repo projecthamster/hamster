@@ -37,6 +37,9 @@ from hamster.widgets.facttree import FactTree
 
 
 FALLBACK_LOCALES = ("C", "C.utf8", "POSIX")
+LOCALE_CODE_ALIASES = {
+    "ar": "ar_EG",
+}
 
 
 def _translation_locale_codes():
@@ -73,6 +76,15 @@ def _candidate_locales_for_code(code):
         head + suffix,
         code,
     ]
+    alias = LOCALE_CODE_ALIASES.get(code)
+    if alias:
+        candidates.extend(
+            [
+                alias + ".UTF-8",
+                alias + ".utf8",
+                alias,
+            ]
+        )
     deduped = []
     seen = set()
     for candidate in candidates:
