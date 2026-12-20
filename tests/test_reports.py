@@ -2,6 +2,8 @@ import sys, os.path
 # a convoluted line to add hamster module to absolute path
 sys.path.insert(0, os.path.realpath(os.path.join(os.path.dirname(__file__), "../src")))
 
+import base64
+import re
 import tempfile
 import unittest
 
@@ -50,6 +52,12 @@ class TestHTMLReport(unittest.TestCase):
         self.assertNotIn("<b>x</b></script>", html)
         for placeholder in ("$facts", "$date_facts", "$start_date", "$end_date"):
             self.assertNotIn(placeholder, html)
+
+        self.assertNotIn("file://", html)
+        match = re.search(r'href="data:text/html;charset=utf-8;base64,([A-Za-z0-9+/=]+)"', html)
+        self.assertIsNotNone(match)
+        with open(os.path.join(runtime.data_dir, "report_template.html"), "r") as f:
+            self.assertEqual(base64.b64decode(match.group(1)).decode("utf-8"), f.read())
 
 
 if __name__ == "__main__":
