@@ -8,23 +8,61 @@ on:
     workflows: ["Testing"]
     types: [completed]
 
+permissions:
+  actions: read
+  pull-requests: write
+
 jobs:
   artifacts-url-comments:
     name: Add artifact links to PRs
     runs-on: ubuntu-24.04
     if: ${{ github.event.workflow_run.event == 'pull_request' }}
     steps:
-      # This uses a third-party action that handles figuring out the
-      # pull request to comment on (which is no longer easily available
-      # in a followup workflow) and formatting the comment.
-      - name: Add artifact links to PR and issues
-        uses: tonyhallett/artifacts-url-comments@v1.1.0
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Add artifact links to PR
+        uses: actions/github-script@v9
         with:
-          prefix: "Automatically generated build artifacts for commit ${{ github.event.workflow_run.head_sha }} (note: these links will expire after some time):\n"
-          format: " - {name}: [:arrow_double_down: Download]({url})"
-          # This adds a hline to terminate the artifact list, just
-          # newlines should work, but it seems they are eaten
-          # somewhere...
-          suffix: "---\n\nTo test this PR, download and unzip the flatpak application above and then install with:\n\n    flatpak install Hamster.flatpak\n"
+          script: |
+            const run = context.payload.workflow_run;
+            const { owner, repo } = context.repo;
+
+            // workflow_run.pull_requests is empty for PRs from forks,
+            // so fall back to looking up the PR by its head branch.
+            let prNumbers = run.pull_requests.map(pr => pr.number);
+            if (prNumbers.length === 0) {
+              const prs = await github.paginate(github.rest.pulls.list, {
+                owner, repo, state: 'open',
+                head: `${run.head_repository.owner.login}:${run.head_branch}`,
+              });
+              prNumbers = prs.filter(pr => pr.head.sha === run.head_sha)
+                             .map(pr => pr.number);
+            }
+            if (prNumbers.length === 0) {
+              core.info('No open pull request found for this run');
+              return;
+            }
+
+            const artifacts = await github.paginate(
+              github.rest.actions.listWorkflowRunArtifacts,
+              { owner, repo, run_id: run.id });
+            if (artifacts.length === 0) {
+              core.info('No artifacts found for this run');
+              return;
+            }
+
+            const links = artifacts.map(artifact =>
+              `- ${artifact.name}: [:arrow_double_down: Download]` +
+              `(${run.html_url}/artifacts/${artifact.id})`);
+            const body = [
+              `Automatically generated build artifacts for commit ${run.head_sha} ` +
+                '(note: these links will expire after some time):',
+              ...links,
+              '---',
+              '',
+              'To test this PR, download and unzip the flatpak application above and then install with:',
+              '',
+              '    flatpak install Hamster.flatpak',
+            ].join('\n');
+
+            for (const issue_number of prNumbers) {
+              await github.rest.issues.createComment({ owner, repo, issue_number, body });
+            }
