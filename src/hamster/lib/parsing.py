@@ -68,7 +68,7 @@ def parse_fact(text, range_pos="head", default_day=None, ref="now"):
     res["end_time"] = end
 
     # tags
-    split = re.split(tags_separator, remaining_text, 1)
+    split = re.split(tags_separator, remaining_text, maxsplit=1)
     remaining_text = split[0]
     tags_part = split[1] if len(split) > 1 else None
     if tags_part:
@@ -78,7 +78,7 @@ def parse_fact(text, range_pos="head", default_day=None, ref="now"):
 
     # description
     # first look for comma (description hard left boundary)
-    split = re.split(description_separator, remaining_text, 1)
+    split = re.split(description_separator, remaining_text, maxsplit=1)
     head = split[0]
     description = split[1] if len(split) > 1 else ""
     # Extract tags from description, put them before other tags
