@@ -71,10 +71,12 @@ def parse_fact(text, range_pos="head", default_day=None, ref="now"):
     split = re.split(tags_separator, remaining_text, 1)
     remaining_text = split[0]
     tags_part = split[1] if len(split) > 1 else None
+    tags = []
     if tags_part:
-        tags = list(map(lambda x: x.strip(), re.findall(tag_re, tags_part)))
-    else:
-        tags = []
+        for tag in re.findall(tag_re, tags_part):
+            tag = tag.strip()
+            if tag:
+                tags.append(tag)
 
     # description
     # first look for comma (description hard left boundary)
