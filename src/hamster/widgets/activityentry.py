@@ -50,7 +50,32 @@ def extract_search(text):
     if fact.category:
         search += "@%s" % fact.category
     if fact.tags:
-        search += " #%s" % (" #".join(fact.tags))
+        search += ", #%s" % (" #".join(fact.tags))
+
+    # Determine the longest suffix that Fact.parse ignored by removing
+    # characters from the end until the parse result changes.
+    # This suffix is likely incomplete user input and should be added back to
+    # the search text.
+    # This approach is inefficient, but in practice there shouldn't be too much
+    # junk at the end. This approach is a lot simpler than modifying the parser
+    # to return the unparsed suffix.
+    #
+    # Ideally we'd also canonicalize the suffix by collapsing whitespace runs,
+    # extraneous commas, and extraneous pound signs. This would require going
+    # into the parser and also being careful not to collapse whitespace when it
+    # might be an actual part of the activity/category/tag.
+    # (potential edge case: "x  " should not match "x y" due to two spaces)
+    #
+    # See disabled cases in test_complete_tag_with_extraneous_characters.
+    for i in range(len(text) - 1, -1, -1):
+        if Fact.parse(text[:i]) != fact:
+            # Removing text[i] changed the parse result, but text[i+1:] is extraneous.
+            search += text[i + 1 :]
+            break
+    else:
+        # The whole string is removable without changing the parse result.
+        search += text
+
     return search
 
 class DataRow(object):
@@ -327,7 +352,7 @@ class CmdLineEntry(gtk.Entry):
             suggestions[label] += days
 
             if fact.tags:
-                label += " #%s" % (" #".join(fact.tags))
+                label += ", #%s" % (" #".join(fact.tags))
                 suggestions[label] += days
 
         for rec in self.storage.get_activities():
@@ -379,24 +404,6 @@ class CmdLineEntry(gtk.Entry):
 
         fact = Fact.parse(text)
         now = dt.datetime.now()
-
-        # figure out what we are looking for
-        # time -> activity[@category] -> tags -> description
-        # presence of an attribute means that we are not looking for the previous one
-        # we still might be looking for the current one though
-        looking_for = "start_time"
-        fields = ["start_time", "end_time", "activity", "category", "tags", "description", "done"]
-        for field in reversed(fields):
-            if getattr(fact, field, None):
-                looking_for = field
-                if text[-1] == " ":
-                    looking_for = fields[fields.index(field)+1]
-                break
-
-
-        fragments = [f for f in re.split(r"[\s|#]", text)]
-        current_fragment = fragments[-1] if fragments else ""
-
 
         search = extract_search(text)
 
