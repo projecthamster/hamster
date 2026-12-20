@@ -1,7 +1,7 @@
 set shell := ["bash", "-eu", "-o", "pipefail", "-c"]
 
 flatpak_manifest := "data/org.gnome.Hamster.flatpak.yml"
-flatpak_build := "build/flatpak"
+flatpak_build := "build/flatpak/app"
 flatpak_repo := "build/flatpak/repo"
 flatpak_bundle := "build/flatpak/Hamster.flatpak"
 app_id := "org.gnome.Hamster"
@@ -22,11 +22,16 @@ test:
 lint:
     flake8 src tests --count --show-source --statistics
 
-flatpak-build:
-    flatpak-builder --user --repo={{flatpak_repo}} {{flatpak_build}} {{flatpak_manifest}}
+_flatpak-setup:
+    flatpak remote-add --user --if-not-exists --from flathub {{runtime_repo}}
 
-flatpak-rebuild:
-    flatpak-builder --force-clean --user --repo={{flatpak_repo}} {{flatpak_build}} {{flatpak_manifest}}
+# Flatpak Builder keeps its cache separately, so cleaning the app directory
+# still allows unchanged dependencies to be reused.
+flatpak-build: _flatpak-setup
+    flatpak-builder --force-clean --user --install-deps-from=flathub --assumeyes --repo={{flatpak_repo}} {{flatpak_build}} {{flatpak_manifest}}
+
+flatpak-rebuild: _flatpak-setup
+    flatpak-builder --force-clean --disable-cache --user --install-deps-from=flathub --assumeyes --repo={{flatpak_repo}} {{flatpak_build}} {{flatpak_manifest}}
 
 flatpak-run: flatpak-build
     flatpak-builder --run {{flatpak_build}} {{flatpak_manifest}} hamster

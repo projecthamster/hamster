@@ -182,12 +182,22 @@ GNOME SDK beforehand (an error will notify you about it, if needed). Execute:
 
 ```bash
 flatpak-builder --force-clean --user --install \
-    build/flatpak data/org.gnome.Hamster.flatpak.yml
+    build/flatpak/app data/org.gnome.Hamster.flatpak.yml
 ```
 
-This creates a temporary flatpack build folder in the ``build/flatpak``
-directory. Once the app is installed, the whole ``build/flatpack/`` directory
-can be removed.
+For a local development build, install `flatpak`, `flatpak-builder`, and
+[just](https://just.systems/), then run `just flatpak-build` (or
+`just flatpak-rebuild` to rebuild without using the cache). These recipes add
+the Flathub remote for the current user if needed and automatically install the
+runtime and SDK specified in the manifest. The first build may require a large
+download. They build the app but do not install it; use `just flatpak-run` to
+run it. Subsequent builds reuse dependency caches in `.flatpak-builder`, but
+Hamster itself is rebuilt each time: the manifest uses a local directory source
+so that uncommitted changes are included.
+
+The app build directory is `build/flatpak/app`; the local repository and bundle
+are kept separately in `build/flatpak`. The entire `build/flatpak` directory
+can be removed when no longer needed.
 
 #### Uninstall
 
@@ -254,7 +264,7 @@ run:
 To run the tests inside the flatpak, use:
 
 ```bash
-flatpak-builder --run build/flatpak data/org.gnome.Hamster.flatpak.yml \
+flatpak-builder --run build/flatpak/app data/org.gnome.Hamster.flatpak.yml \
     python3 -m unittest
 ```
 
