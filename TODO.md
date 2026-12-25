@@ -12,7 +12,6 @@ its user-facing change to the `## Changes in 3.1.0` section in
 
 ## 2. User-facing fixes and v3.1 milestone
 
-- [ ] #627 / PR #630 — adding activities in retrospect is very hard.
 - [ ] PR #702 — fix facttree touchpad scrolling on Wayland (changes requested).
 - [ ] #501 — overview truncates activity titles.
 - [ ] #457 — more control over the stats area height.
