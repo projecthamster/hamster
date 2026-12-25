@@ -10,8 +10,6 @@ its user-facing change to the `## Changes in 3.1.0` section in
 
 ## 1. Core input and parser consistency
 
-- [ ] #758 — forbid commas in activity/category fields in the add/update activity window.
-
 ## 2. User-facing fixes and v3.1 milestone
 
 - [ ] #627 / PR #630 — adding activities in retrospect is very hard.

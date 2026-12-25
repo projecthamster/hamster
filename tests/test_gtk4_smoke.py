@@ -45,6 +45,26 @@ class TestGtk4WidgetInstantiation(unittest.TestCase):
         data_dir = os.path.join(os.path.dirname(__file__), '..', 'data')
         self.assertFalse(os.path.exists(os.path.join(data_dir, 'stats.ui')))
 
+    def test_guard_commas(self):
+        from hamster.widgets.activityentry import guard_commas
+        entry = gtk.Entry()
+        allow = {"value": False}
+        guard_commas(entry, lambda: allow["value"])
+
+        entry.insert_text("ok", -1)
+        self.assertEqual(entry.get_text(), "ok")
+
+        entry.insert_text("a,b", -1)
+        self.assertEqual(entry.get_text(), "ok")
+
+        entry.set_text("")
+        entry.insert_text(",", -1)
+        self.assertEqual(entry.get_text(), "")
+
+        allow["value"] = True
+        entry.set_text("legacy, value")
+        self.assertEqual(entry.get_text(), "legacy, value")
+
 
 if __name__ == '__main__':
     unittest.main()
