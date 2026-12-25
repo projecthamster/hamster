@@ -220,6 +220,23 @@ class Fact(object):
         else:
             return "{}{}{}".format(name, space, datetime)
 
+    def sync_tags_from_description(self, previous_description_tags=()):
+        """Synchronize tags with the tags embedded in the description.
+
+        Remove tags harvested from the previous description, keep other
+        tags, and put description tags first so that the resulting fact
+        matches what parse_fact() would return. Return the description
+        tags so the caller can track them for the next update.
+        """
+        description_tags = get_tags_from_description(self.description)
+        previous = list(previous_description_tags)
+        remaining_tags = [
+            tag for tag in self.tags
+            if tag not in previous and tag not in description_tags
+        ]
+        self.tags = description_tags + remaining_tags
+        return description_tags
+
     def invalid_comma_field(self):
         """Return the field name containing an invalid comma, or None.
 

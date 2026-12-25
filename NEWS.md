@@ -35,6 +35,9 @@ Highlights:
 * Reject commas in the activity and category fields of the add/edit
   activity window, where they produced an ambiguous cmdline that could
   overwrite fields (issue 753).
+* Assign tags embedded in the description field (`#tag`) when editing the
+  description in the add/edit activity window, keeping the tags field and
+  cmdline consistent (issue 757).
 
 
 ## Changes in 3.0.3 (2023-11-19)
