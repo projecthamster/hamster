@@ -46,6 +46,7 @@ class CustomFactController(Controller):
         Controller.__init__(self)
 
         self._date = None  # for the date property
+        self._description_tags = ()  # tags harvested from description
 
         self._gui = load_ui_file("edit_activity.ui")
         self.window = self.get_widget('custom_fact_window')
@@ -126,7 +127,8 @@ class CustomFactController(Controller):
                                          self.on_end_date_expander_activated)
         self.activity_entry.connect("changed", self.on_activity_changed)
         self.category_entry.connect("changed", self.on_category_changed)
-        self.tags_entry.connect("changed", self.on_tags_changed)
+        self._tags_changed_handler = self.tags_entry.connect(
+            "changed", self.on_tags_changed)
 
         # Manual signal connections (replacing connect_signals removed in GTK4)
         self.window.connect("close-request", self.on_close)
@@ -222,6 +224,13 @@ class CustomFactController(Controller):
     def on_description_changed(self, text):
         if not self.master_is_cmdline:
             self.fact.description = self.figure_description()
+            old_tags = list(self.fact.tags)
+            self._description_tags = self.fact.sync_tags_from_description(
+                self._description_tags)
+            if self.fact.tags != old_tags:
+                with self.tags_entry.handler_block(
+                        self._tags_changed_handler):
+                    self.tags_entry.set_tags(self.fact.tags)
             self.validate_fields()
             self.update_cmdline()
 
@@ -317,6 +326,7 @@ class CustomFactController(Controller):
 
     def update_fields(self):
         """Update gui fields content."""
+        self._description_tags = self.fact.sync_tags_from_description()
         self.start_time.time = self.fact.start_time
         self.end_time.time = self.fact.end_time
         self.end_time.set_start_time(self.fact.start_time)
