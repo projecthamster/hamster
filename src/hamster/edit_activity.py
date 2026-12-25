@@ -304,7 +304,10 @@ class CustomFactController(Controller):
     def update_cmdline(self, select=None):
         """Update the cmdline entry content."""
         self.cmdline_fact = self.fact.copy(description=None)
-        label = self.cmdline_fact.serialized(default_day=self.date)
+        label = self.cmdline_fact.serialized_if_roundtrip(default_day=self.date)
+        if label is None:
+            # ambiguous cmdline: do not overwrite the entry text
+            return
         with self.cmdline.handler_block(self.cmdline.checker):
             self.cmdline.set_text(label)
             if select:
@@ -360,6 +363,20 @@ class CustomFactController(Controller):
 
         self.draw_preview(fact.start_time or default_dt,
                           fact.end_time or default_dt)
+
+        comma_field = fact.invalid_comma_field()
+        if comma_field == "activity":
+            self.update_status(
+                status="wrong",
+                markup=_("Commas are not allowed in the activity name"),
+            )
+            return None
+        if comma_field == "category":
+            self.update_status(
+                status="wrong",
+                markup=_("Commas are not allowed in the category name"),
+            )
+            return None
 
         try:
             runtime.storage.check_fact(fact, default_day=self.date)

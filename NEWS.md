@@ -32,6 +32,9 @@ Highlights:
 * Change the default export filename (PR 788).
 * Small build, waf, Flatpak manifest and service-file cleanups
   (PR 749).
+* Reject commas in the activity and category fields of the add/edit
+  activity window, where they produced an ambiguous cmdline that could
+  overwrite fields (issue 753).
 
 
 ## Changes in 3.0.3 (2023-11-19)
