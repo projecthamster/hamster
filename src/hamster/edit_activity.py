@@ -59,6 +59,10 @@ class CustomFactController(Controller):
         self.category_entry = widgets.CategoryEntry(widget=self.get_widget('category'))
         self.activity_entry = widgets.ActivityEntry(widget=self.get_widget('activity'),
                                                     category_widget=self.category_entry)
+        self.activity_entry.set_tooltip_text(
+            _("Commas are not allowed in the activity name"))
+        self.category_entry.set_tooltip_text(
+            _("Commas are not allowed in the category name"))
 
         self.cmdline = widgets.CmdLineEntry(parent=self.get_widget("cmdline box"))
         cmdline_focus = gtk.EventControllerFocus()
@@ -353,6 +357,16 @@ class CustomFactController(Controller):
         else:
             raise ValueError("unknown status: '{}'".format(status))
 
+    def update_comma_field_errors(self, comma_field):
+        """Highlight activity/category entries containing a comma."""
+        entries = (("activity", self.activity_entry),
+                   ("category", self.category_entry))
+        for field, entry in entries:
+            if field == comma_field:
+                entry.add_css_class("error")
+            else:
+                entry.remove_css_class("error")
+
     def validate_fields(self):
         """Check fields information.
 
@@ -375,6 +389,7 @@ class CustomFactController(Controller):
                           fact.end_time or default_dt)
 
         comma_field = fact.invalid_comma_field()
+        self.update_comma_field_errors(comma_field)
         if comma_field == "activity":
             self.update_status(
                 status="wrong",

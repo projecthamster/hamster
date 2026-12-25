@@ -38,6 +38,9 @@ Highlights:
 * Assign tags embedded in the description field (`#tag`) when editing the
   description in the add/edit activity window, keeping the tags field and
   cmdline consistent (issue 757).
+* Block entering commas in the activity and category fields of the
+  add/edit activity window and highlight legacy values containing commas
+  (issue 758).
 
 
 ## Changes in 3.0.3 (2023-11-19)

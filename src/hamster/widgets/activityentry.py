@@ -53,6 +53,18 @@ def extract_search(text):
         search += " #%s" % (" #".join(fact.tags))
     return search
 
+def guard_commas(entry, allow_commas):
+    """Block inserted text containing commas unless allowed.
+
+    Returns the handler id of the connected "insert-text" handler.
+    """
+    def on_insert_text(editable, text, *args):
+        if "," in (text or "") and not allow_commas():
+            gobject.signal_stop_emission_by_name(editable, "insert-text")
+
+    return entry.connect("insert-text", on_insert_text)
+
+
 class DataRow(object):
     """want to split out visible label, description, activity data
       and activity data with time (full_data)"""
@@ -487,6 +499,9 @@ class _AutocompleteEntry():
 
     def __init__(self, widget=None, **kwds):
         self.widget = widget or gtk.Entry(**kwds)
+        self._allow_commas = False
+        self._commas_handler = guard_commas(
+            self.widget, lambda: self._allow_commas)
         self._storage = client.Storage()
 
         self._popup = gtk.Popover()
@@ -515,6 +530,14 @@ class _AutocompleteEntry():
         focus_ctrl.connect("leave", lambda c: self._popup.popdown())
         self.widget.add_controller(focus_ctrl)
 
+    def set_text(self, text):
+        """Set entry text, including programmatic legacy comma values."""
+        self._allow_commas = True
+        try:
+            self.widget.set_text(text)
+        finally:
+            self._allow_commas = False
+
     def _get_suggestions(self):
         return []
 
@@ -523,7 +546,7 @@ class _AutocompleteEntry():
 
     def _on_select(self, text):
         with self.widget.handler_block(self._changed_handler):
-            self.widget.set_text(text)
+            self.set_text(text)
             self.widget.set_position(-1)
         self.widget.emit("changed")
 
