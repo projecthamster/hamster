@@ -10,7 +10,6 @@ its user-facing change to the `## Changes in 3.1.0` section in
 
 ## 1. Core input and parser consistency
 
-- [ ] #753 — commas in activity lead to strange behavior.
 - [ ] #757 — `#` cannot be used reliably in the description field in the add-activity window.
 - [ ] #758 — forbid commas in activity/category fields in the add/update activity window.
 

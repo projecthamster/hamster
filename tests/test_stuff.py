@@ -35,6 +35,36 @@ class TestFact(unittest.TestCase):
         self.assertEqual(fact.range.start, t1)
         self.assertEqual(fact.range.end, t2)
 
+    def test_invalid_comma_field(self):
+        start = dt.datetime(2020, 1, 15, 13, 37)
+        self.assertEqual(
+            Fact(start_time=start, activity="foo, bar").invalid_comma_field(),
+            "activity",
+        )
+        self.assertEqual(
+            Fact(start_time=start, activity="foo",
+                 category="Work, home").invalid_comma_field(),
+            "category",
+        )
+        self.assertIsNone(
+            Fact(start_time=start, activity="foo",
+                 category="Work").invalid_comma_field()
+        )
+
+    def test_serialized_if_roundtrip(self):
+        start = dt.datetime(2020, 1, 15, 13, 37)
+        fact = Fact(start_time=start, activity="foo", category="Work")
+        self.assertEqual(fact.serialized_if_roundtrip(),
+                         "2020-01-15 13:37 foo@Work")
+        self.assertIsNone(
+            Fact(start_time=start, activity="foo, bar",
+                 category="Work").serialized_if_roundtrip()
+        )
+        self.assertIsNone(
+            Fact(start_time=start, activity="foo",
+                 category="Work, home").serialized_if_roundtrip()
+        )
+
 
 class TestFactParsing(unittest.TestCase):
 

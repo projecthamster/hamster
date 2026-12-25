@@ -220,6 +220,29 @@ class Fact(object):
         else:
             return "{}{}{}".format(name, space, datetime)
 
+    def invalid_comma_field(self):
+        """Return the field name containing an invalid comma, or None.
+
+        A comma separates the description in cmdline syntax, so commas
+        are not allowed in the activity or category name.
+        """
+        if "," in self.activity:
+            return "activity"
+        if "," in self.category:
+            return "category"
+        return None
+
+    def serialized_if_roundtrip(self, range_pos="head", default_day=None):
+        """Return serialized fact if parsing it back yields the same fact.
+
+        Return None if the serialized representation is ambiguous and
+        does not parse back to this fact.
+        """
+        text = self.serialized(range_pos=range_pos, default_day=default_day)
+        if Fact.parse(text, range_pos=range_pos, default_day=default_day) == self:
+            return text
+        return None
+
     def _set(self, **kwds):
         """Modify attributes.
 
