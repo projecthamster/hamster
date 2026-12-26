@@ -6,6 +6,9 @@ runtime.
 
 Highlights:
 * Document contribution guidelines and repository policies (issue 585).
+* Clarify the README installation flow: Flatpak from Flathub as the
+  recommended path, upgrade/migration advice separated from fresh
+  installs, and current GNOME Shell extension guidance (issue 660).
 * Allow running from a source checkout without an installed GSettings
   schema; the schemas are compiled and GSETTINGS_SCHEMA_DIR is set
   automatically (issue 745).
