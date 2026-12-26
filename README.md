@@ -148,11 +148,11 @@ If familiar with github, just clone the repo and `cd` into it.
 
 ##### Download
 
-Otherwise, to get the `master` development branch (intended to be quite stable):
+Otherwise, to get the `hamster-next` development branch (intended to be quite stable):
 ```bash
-wget https://github.com/projecthamster/hamster/archive/master.zip
-unzip master.zip
-cd hamster-master
+wget https://github.com/projecthamster/hamster/archive/hamster-next.zip
+unzip hamster-next.zip
+cd hamster-hamster-next
 ```
 or a specific [release](https://github.com/projecthamster/hamster/releases):
 ```bash
@@ -182,12 +182,22 @@ GNOME SDK beforehand (an error will notify you about it, if needed). Execute:
 
 ```bash
 flatpak-builder --force-clean --user --install \
-    build/flatpak data/org.gnome.Hamster.flatpak.yml
+    build/flatpak/app data/org.gnome.Hamster.flatpak.yml
 ```
 
-This creates a temporary flatpack build folder in the ``build/flatpak``
-directory. Once the app is installed, the whole ``build/flatpack/`` directory
-can be removed.
+For a local development build, install `flatpak`, `flatpak-builder`, and
+[just](https://just.systems/), then run `just flatpak-build` (or
+`just flatpak-rebuild` to rebuild without using the cache). These recipes add
+the Flathub remote for the current user if needed and automatically install the
+runtime and SDK specified in the manifest. The first build may require a large
+download. They build the app but do not install it; use `just flatpak-run` to
+run it. Subsequent builds reuse dependency caches in `.flatpak-builder`, but
+Hamster itself is rebuilt each time: the manifest uses a local directory source
+so that uncommitted changes are included.
+
+The app build directory is `build/flatpak/app`; the local repository and bundle
+are kept separately in `build/flatpak`. The entire `build/flatpak` directory
+can be removed when no longer needed.
 
 #### Uninstall
 
@@ -228,8 +238,8 @@ python3 src/hamster-cli.py
 Advantage: running uninstalled is detected, and windows are *not* called via
 D-Bus, so that all the traces are visible.
 
-Note: You'll need recent version of hamster installed on your system (or 
-[this workaround](https://github.com/projecthamster/hamster/issues/552#issuecomment-585166000)).
+Note: the GSettings schema is compiled and located automatically, so no
+installed version of hamster is needed.
 
 #### Running tests
 
@@ -254,7 +264,7 @@ run:
 To run the tests inside the flatpak, use:
 
 ```bash
-flatpak-builder --run build/flatpak data/org.gnome.Hamster.flatpak.yml \
+flatpak-builder --run build/flatpak/app data/org.gnome.Hamster.flatpak.yml \
     python3 -m unittest
 ```
 

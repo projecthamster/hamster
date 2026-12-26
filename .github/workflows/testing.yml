@@ -92,10 +92,13 @@ jobs:
         env:
           DEBIAN_FRONTEND: noninteractive
         run: |
-          PACKAGES="flatpak flatpak-builder dbus-x11 xvfb"
+          PACKAGES="flatpak flatpak-builder dbus-x11 xvfb just"
 
           sudo apt-get update
           sudo apt-get install -yq ${PACKAGES}
+      - name: Test local Flatpak recipes
+        run: |
+          python3 -m unittest -v tests.test_flatpak_recipes
       - name: Install GNOME SDK for flatpak
         run: |
           flatpak remote-add --user --if-not-exists --from flathub https://flathub.org/repo/flathub.flatpakrepo
