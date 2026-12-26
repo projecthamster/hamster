@@ -130,7 +130,7 @@ commands and commits used for 3.0.3.
   - The release version is therefore carried by `NEWS.md`,
     `src/hamster/VERSION`, and the git tag.
 - Recommend a dry run before tagging:
-  `gh workflow run release.yml --ref hamster-next` (the `dry_run` input
+  `gh workflow run release.yml --ref master` (the `dry_run` input
   defaults to true; it runs the checks, notes extraction, reset rehearsal
   and Flatpak build without publishing).
 - Commit and merge the release PR. For 3.0.3 this was PR #742 with release
@@ -144,7 +144,7 @@ git push origin v3.1.0
 ```
 
 `-s` creates a GPG-signed annotated tag (signing implies an annotated tag).
-Tag the release PR merge commit on `hamster-next`, before merging anything
+Tag the release PR merge commit on `master`, before merging anything
 else (for 3.0.3 the signed tag points at merge commit `198ebe2a`, not at
 the individual release commit `71d0f711`).
 
@@ -201,19 +201,19 @@ Recovery if a run fails:
 ### 2.4 Post-release reset
 
 After the release is published, the workflow's `reset` job checks out
-`hamster-next`, resets `NEWS.md` and `src/hamster/VERSION` on branch
+`master`, resets `NEWS.md` and `src/hamster/VERSION` on branch
 `release-reset-X.Y.Z`, and opens a pull request titled "Prepare tree for
 development again". Review and merge that PR:
 
 - It prepends `## Unreleased changes` at the top of `NEWS.md` and sets
   `src/hamster/VERSION` back to `unreleased` (no trailing newline).
-- If `hamster-next` gained NEWS entries under the released heading after
+- If `master` gained NEWS entries under the released heading after
   the tag, the job warns and notes in the PR body that they must be moved
   to `## Unreleased changes`.
 - If an existing `release-reset-X.Y.Z` branch is found it is left
   unchanged (never force-pushed).
 
-Manual fallback, on `hamster-next`:
+Manual fallback, on `master`:
 
 ```bash
 python3 maintenance/release.py reset X.Y.Z
@@ -265,17 +265,17 @@ the PR starts it.
   section, and the post-release reset PR (the canonical reset pattern is
   `## Unreleased changes` plus `VERSION` = `unreleased`, enforced by
   `maintenance/release.py`; the repository's branch for releases and resets
-  is `hamster-next`, and signed annotated tags are required). Still open:
+  is `master`, and signed annotated tags are required). Still open:
   #743 (aligning the manifest with Flathub, app IDs #725) and #607
   (automating NEWS generation). The Flatpak manifest hardcodes runtime
   `org.gnome.Platform//51`, and `data/org.gnome.Hamster.metainfo.xml.in`
   uses a fake release date `1980-01-01` (the comment says Flatpak ignores
   the entry otherwise).
 - **Dispatching the release workflow**: the workflow's "Run workflow"
-  button in the Actions UI appears only once the file is on the default
-  branch (`master`), which is behind `hamster-next`. Until then dispatch
-  works from the CLI (`gh workflow run release.yml --ref ...`) after the
-  workflow has run at least once on any ref.
+  button in the Actions UI is available because the workflow file is on
+  the default branch (`master`). Dispatch from the CLI
+  (`gh workflow run release.yml --ref ...`) also works once the workflow
+  has run at least once on any ref.
 - **AppStream validation**: `appstreamcli validate
   data/org.gnome.Hamster.metainfo.xml.in` validates the `.in` template (as
   used in commit `d5d575a7`); whether the generated

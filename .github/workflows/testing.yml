@@ -5,7 +5,7 @@ name: Testing
 # trigger pre-test runs.
 on:
   push:
-    branches: [master, hamster-next]
+    branches: [master]
   pull_request:
 
 jobs:

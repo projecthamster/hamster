@@ -121,11 +121,11 @@ If familiar with github, just clone the repo and `cd` into it.
 
 ##### Download
 
-Otherwise, to get the `hamster-next` development branch (intended to be quite stable):
+Otherwise, to get the `master` development branch (intended to be quite stable):
 ```bash
-wget https://github.com/projecthamster/hamster/archive/hamster-next.zip
-unzip hamster-next.zip
-cd hamster-hamster-next
+wget https://github.com/projecthamster/hamster/archive/master.zip
+unzip master.zip
+cd hamster-master
 ```
 or a specific [release](https://github.com/projecthamster/hamster/releases):
 ```bash
