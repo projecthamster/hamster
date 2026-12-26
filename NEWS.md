@@ -65,6 +65,9 @@ Highlights:
 * Allow dragging on the day timeline in the add/edit activity window to
   select a time interval and fill the start and end time fields (issue 313).
 * Document the release process in docs/RELEASE.md (issue 608).
+* Automate publishing releases and the post-release reset, update CI
+  action versions, install Flatpak runtime dependencies from Flathub in
+  CI, and stop duplicate push/pull_request workflow runs (issue 744).
 
 
 ## Changes in 3.0.3 (2023-11-19)
