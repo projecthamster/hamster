@@ -264,6 +264,21 @@ class FactRow(object):
         g.restore_context()
 
 
+SCROLL_SPEED = 15
+
+
+def scrolled_y(y, dy, max_y=None):
+    """Compute the new scroll position for a smooth scroll delta.
+
+    Fractional deltas are preserved so Wayland smooth scrolling accumulates,
+    and the result is clamped to the valid scroll range when `max_y` is given.
+    """
+    y = y + dy * SCROLL_SPEED
+    if max_y is not None:
+        y = max(0.0, min(max_y, y))
+    return y
+
+
 class FactTree(graphics.Scene, gtk.Scrollable):
     """
     The fact tree is a painter.
@@ -599,24 +614,19 @@ class FactTree(graphics.Scene, gtk.Scrollable):
         self.on_scroll()
 
     def on_scroll_value_changed(self, scroll):
-        self.y = int(scroll.get_value())
+        self.y = scroll.get_value()
         self.on_scroll()
 
     def on_scroll(self, scene=None, event=None):
         if not self.height:
             return
-        y_pos = self.y
-        direction = 0
-        if event and event.direction == gdk.ScrollDirection.UP:
-            direction = -1
-        elif event and event.direction == gdk.ScrollDirection.DOWN:
-            direction = 1
-
-        y_pos += 15 * direction
+        dy = getattr(event, "dy", 0.0) if event is not None else 0.0
+        max_y = None
         if self.vadjustment:
-            y_pos = max(0, min(self.vadjustment.get_upper() - self.height, y_pos))
-            self.vadjustment.set_value(y_pos)
-        self.y = y_pos
+            max_y = max(0.0, self.vadjustment.get_upper() - self.height)
+        self.y = scrolled_y(self.y, dy, max_y)
+        if self.vadjustment:
+            self.vadjustment.set_value(self.y)
 
         self.move_actions()
         self.redraw()
