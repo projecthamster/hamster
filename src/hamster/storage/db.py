@@ -717,7 +717,7 @@ class Storage(storage.Storage):
                 search_terms = search_terms[4:]
 
             search_terms = search_terms.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_').replace("'", "''")
-            query += """ AND a.id %s IN (SELECT id
+            query += """ AND a.id %s IN (SELECT rowid
                                          FROM fact_index
                                          WHERE fact_index MATCH '%s')""" % ('NOT' if reverse_search_terms else '',
                                                                             search_terms)
@@ -836,7 +836,7 @@ class Storage(storage.Storage):
             return
         ids = ",".join((str(id) for id in ids))
         logger.info("removing fact #{} from index".format(ids))
-        self.execute("DELETE FROM fact_index where id in (%s)" % ids)
+        self.execute("DELETE FROM fact_index WHERE rowid IN (%s)" % ids)
 
 
     def __check_index(self, start_date, end_date):
@@ -845,7 +845,7 @@ class Storage(storage.Storage):
                            FROM facts
                           WHERE (end_time >= ? OR end_time IS NULL)
                             AND start_time <= ?
-                            AND id not in(select id from fact_index)"""
+                            AND id NOT IN (SELECT rowid FROM fact_index)"""
 
         rebuild_ids = ",".join([str(res[0]) for res in self.fetchall(index_query, (start_date, end_date))])
 
@@ -870,7 +870,7 @@ class Storage(storage.Storage):
             dbfacts = self.__group_tags(self.fetchall(query, (self._unsorted_localized, )))
             facts = [self._dbfact_to_libfact(dbfact) for dbfact in dbfacts]
 
-            insert = """INSERT INTO fact_index (id, name, category, description, tag)
+            insert = """INSERT INTO fact_index (rowid, name, category, description, tag)
                              VALUES (?, ?, ?, ?, ?)"""
             params = [(fact.id, fact.activity, fact.category, fact.description, " ".join(fact.tags)) for fact in facts]
 
@@ -965,7 +965,7 @@ class Storage(storage.Storage):
 
         """upgrade DB to hamster version"""
         version = self.fetchone("SELECT version FROM version")["version"]
-        current_version = 9
+        current_version = 10
 
         if version < 8:
             # working around sqlite's utf-f case sensitivity (bug 624438)
@@ -989,6 +989,13 @@ class Storage(storage.Storage):
             self.execute("""CREATE VIRTUAL TABLE fact_index
                                            USING fts3(id, name, category, description, tag)""")
 
+        if version < 10:
+            # The fact id is stored as the FTS rowid instead of an indexed
+            # column, so that searching cannot match the id (issue 361).
+            # The index is derived data and is rebuilt lazily on search.
+            self.execute("DROP TABLE IF EXISTS fact_index")
+            self.execute("""CREATE VIRTUAL TABLE fact_index
+                                           USING fts3(name, category, description, tag)""")
 
         # at the happy end, update version number
         if version < current_version:

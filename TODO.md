@@ -12,7 +12,6 @@ its user-facing change to the `## Changes in 3.1.0` section in
 
 ## 2. User-facing fixes and v3.1 milestone
 
-- [ ] #361 — search dialog should not search within `fact_index.id`.
 - [ ] #313 — Fedora: cannot drag time to select an interval.
 
 ## 3. Release and developer tooling
