@@ -12,7 +12,6 @@ its user-facing change to the `## Changes in 3.1.0` section in
 
 ## 2. User-facing fixes and v3.1 milestone
 
-- [ ] #501 — overview truncates activity titles.
 - [ ] #457 — more control over the stats area height.
 - [ ] #77 — hide empty days in overview / mark day as start/end point.
 - [ ] #361 — search dialog should not search within `fact_index.id`.
