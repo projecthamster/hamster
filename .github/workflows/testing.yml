@@ -161,8 +161,8 @@ jobs:
           path: dist/*.flatpak
           overwrite: true
       - name: Save flatpak cache
-        # Temporarily also on pull_request for benchmarking this PR.
-        if: (github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && steps.flatpak-cache.outputs.cache-hit != 'true'
+        # Only master saves caches; PR caches would evict them from the 10 GB limit.
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master' && steps.flatpak-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
           path: |
@@ -170,8 +170,7 @@ jobs:
             .flatpak-builder
           key: ${{ steps.flatpak-cache.outputs.cache-primary-key }}
       - name: Save packages cache
-        # Temporarily also on pull_request for benchmarking this PR.
-        if: (github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && steps.packages-cache.outputs.cache-hit != 'true'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master' && steps.packages-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
           path: ~/debs
