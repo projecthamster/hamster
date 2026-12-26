@@ -1,0 +1,227 @@
+name: Release
+on:
+  push:
+    tags: ['v*']
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - maintenance/release.py
+      - tests/test_release.py
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Build and check only, publish nothing
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+defaults:
+  run:
+    shell: bash          # enables pipefail
+env:
+  DEV_BRANCH: hamster-next
+
+jobs:
+  check:
+    name: Check release metadata
+    runs-on: ubuntu-22.04   # system Python 3.10
+    outputs:
+      version: ${{ steps.mode.outputs.version }}
+      publish: ${{ steps.mode.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - name: Determine mode
+        id: mode
+        env:
+          EVENT: ${{ github.event_name }}
+          DRY_RUN: ${{ inputs.dry_run }}     # empty except for dispatch
+        run: |
+          publish=false
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] || {
+              echo "::error::$GITHUB_REF_NAME is not a final release tag"; exit 1; }
+            version=${GITHUB_REF_NAME#v}
+            if [ "$EVENT" = push ] || [ "$DRY_RUN" = false ]; then publish=true; fi
+          else
+            [ "$DRY_RUN" != false ] || {
+              echo "::error::Publishing requires --ref <tag>"; exit 1; }
+            version=0.0.0
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
+      - name: Check that the tag is signed
+        if: github.ref_type == 'tag'
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          read -r type sha < <(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$GITHUB_REF_NAME" --jq '.object.type+" "+.object.sha')
+          [ "$type" = tag ] || { echo "::error::Tag is lightweight, expected git tag -s"; exit 1; }
+          reason=$(gh api "repos/$GITHUB_REPOSITORY/git/tags/$sha" --jq .verification.reason)
+          case "$reason" in
+            valid) ;;
+            unsigned|invalid|malformed_signature)
+              echo "::error::Tag signature: $reason"; exit 1 ;;
+            *) echo "::warning::Tag is signed, but GitHub cannot verify it: $reason" ;;
+          esac
+      - name: Simulate a release commit
+        if: github.ref_type != 'tag'
+        run: |
+          sed -i '1s/.*/## Changes in 0.0.0 (2000-01-01)\n\n* Release dry run./' NEWS.md
+          printf 0.0.0 > src/hamster/VERSION
+      - name: Extract notes and rehearse the reset
+        env: { VERSION: "${{ steps.mode.outputs.version }}" }
+        run: |
+          python3 maintenance/release.py check "$VERSION"
+          python3 maintenance/release.py notes "$VERSION" > notes.md
+          python3 maintenance/release.py reset "$VERSION"
+          python3 maintenance/release.py reset "$VERSION"   # must be idempotent
+          git diff -- NEWS.md src/hamster/VERSION
+          cat notes.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with: { name: release-notes, path: notes.md, overwrite: true }
+
+  bundle:
+    name: Build and test the flatpak
+    needs: check
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0, persist-credentials: false }   # tags for git describe
+      - name: Determine and check version
+        env: { EXPECTED: "${{ needs.check.outputs.version }}" }
+        run: |
+          VERSION=$(python3 src/hamster/version.py)
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$VERSION" != "$EXPECTED" ]; then
+            echo "::error::Tree reports $VERSION, tag says $EXPECTED"; exit 1
+          fi
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+      - name: Install system packages
+        env: { DEBIAN_FRONTEND: noninteractive }
+        run: |
+          sudo apt-get update
+          sudo apt-get install -yq flatpak flatpak-builder dbus-x11 xvfb
+      - name: Build application
+        run: |
+          flatpak remote-add --user --if-not-exists --from flathub https://flathub.org/repo/flathub.flatpakrepo
+          flatpak-builder --user --install-deps-from=flathub --assumeyes --repo=build/flatpak/repo build/flatpak/tmp data/org.gnome.Hamster.flatpak.yml
+      - name: Check the version compiled into the application
+        run: |
+          grep -rFx --include=defs.py "VERSION = \"$VERSION\"" build/flatpak/tmp/files
+      - name: Run tests inside sandbox
+        run: xvfb-run -a dbus-launch flatpak-builder --run build/flatpak/tmp data/org.gnome.Hamster.flatpak.yml python3 -m unittest
+      - name: Export bundle and try to install it
+        run: |
+          mkdir -p dist
+          flatpak build-bundle --runtime-repo=https://flathub.org/repo/flathub.flatpakrepo build/flatpak/repo "dist/Hamster-$VERSION.flatpak" org.gnome.Hamster
+          flatpak --user -y install "dist/Hamster-$VERSION.flatpak"
+      - uses: actions/upload-artifact@v7
+        with: { name: release-bundle, path: dist/*.flatpak, if-no-files-found: error, overwrite: true }
+
+  publish:
+    name: Publish the GitHub release
+    needs: [check, bundle]
+    if: needs.check.outputs.publish == 'true'
+    runs-on: ubuntu-24.04
+    permissions: { contents: write }
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      BUNDLE: dist/Hamster-${{ needs.check.outputs.version }}.flatpak
+    steps:
+      - uses: actions/download-artifact@v8
+        with: { name: release-notes, path: . }
+      - uses: actions/download-artifact@v8
+        with: { name: release-bundle, path: dist }
+      - name: Create release
+        run: |
+          test -f "$BUNDLE"
+          TAG=$GITHUB_REF_NAME
+          if assets=$(gh release view "$TAG" --json assets --jq '.assets[].name'); then
+            # Rerun, or a draft prepared by hand: only add a missing bundle.
+            echo "::warning::Release $TAG already exists; notes and state left unchanged"
+            grep -qxF "$(basename "$BUNDLE")" <<< "$assets" || gh release upload "$TAG" "$BUNDLE"
+          else
+            gh release create "$TAG" --verify-tag --title "$TAG" --notes-file notes.md "$BUNDLE"
+          fi
+
+  reset:
+    name: Propose post-release reset
+    needs: [check, publish]
+    runs-on: ubuntu-24.04
+    permissions: { contents: write, pull-requests: write }
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.check.outputs.version }}
+      BRANCH: release-reset-${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with: { ref: "${{ env.DEV_BRANCH }}", fetch-depth: 0 }
+      - uses: actions/download-artifact@v8
+        with: { name: release-notes, path: "${{ runner.temp }}" }
+      - name: Create reset branch and pull request
+        env:
+          BASE: ${{ env.DEV_BRANCH }}
+        run: |
+          # 1. Only reset the development branch when the released commit is on it.
+          if ! git merge-base --is-ancestor "${GITHUB_SHA}^{commit}" HEAD; then
+            echo "::warning::Tag is not on $BASE, no reset"
+            exit 0
+          fi
+
+          # 2. Warn if entries were added under the released heading after the tag.
+          python3 maintenance/release.py notes "$VERSION" > "$RUNNER_TEMP/tree-notes.md"
+          DRIFT=""
+          if ! cmp -s "$RUNNER_TEMP/tree-notes.md" "$RUNNER_TEMP/notes.md"; then
+            echo "::warning::NEWS entries for $VERSION differ between the tag and $BASE"
+            DRIFT="The NEWS entries under \`## Changes in $VERSION\` on $BASE differ from the released notes; entries merged after the tag sit under the released heading and must be moved to \`## Unreleased changes\`."
+          fi
+
+          # 3. Leave an existing reset branch alone: a maintainer may have edited it.
+          if git ls-remote --exit-code --heads origin "$BRANCH" >/dev/null; then
+            echo "Remote branch $BRANCH already exists; leaving it unchanged"
+          else
+            # 4. Reset the tree on the new branch.
+            python3 maintenance/release.py reset "$VERSION"
+            if git diff --quiet; then
+              echo "Tree is already reset; nothing to commit"
+              exit 0
+            fi
+            # 5. Commit and push the reset branch.
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git add NEWS.md src/hamster/VERSION
+            git commit -m 'Prepare tree for development again'
+            git push origin "HEAD:refs/heads/$BRANCH"
+          fi
+
+          # 6. Open the pull request unless one already exists for the branch.
+          PR_COUNT=$(gh pr list --head "$BRANCH" --base "$BASE" --state all --json number --jq 'length')
+          if [ "$PR_COUNT" != 0 ]; then
+            echo "A pull request for $BRANCH already exists; nothing to do"
+            exit 0
+          fi
+
+          {
+            echo "Post-release reset of NEWS.md and src/hamster/VERSION after the $VERSION release."
+            [ -z "$DRIFT" ] || { echo; echo "$DRIFT"; }
+          } > "$RUNNER_TEMP/pr-body.md"
+
+          # 7. Create the PR; if refused, show how to open it by hand and fail.
+          if ! PR_URL=$(gh pr create --base "$BASE" --head "$BRANCH" --title 'Prepare tree for development again' --body-file "$RUNNER_TEMP/pr-body.md"); then
+            COMPARE_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/$BASE...$BRANCH?expand=1"
+            {
+              echo "Could not create the pull request for $BRANCH."
+              echo
+              echo "Open it from: $COMPARE_URL"
+              echo
+              echo "Creating pull requests with GITHUB_TOKEN requires the setting"
+              echo "\"Allow GitHub Actions to create and approve pull requests\" (Settings > Actions > General)."
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::Could not create the pull request for $BRANCH; see the step summary"
+            exit 1
+          fi
+          echo "Opened $PR_URL" >> "$GITHUB_STEP_SUMMARY"
