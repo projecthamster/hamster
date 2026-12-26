@@ -40,10 +40,11 @@ class SceneEvent:
     keyval: int = 0
     keycode: int = 0
     button: int = 1
+    dy: float = 0.0
 
     def copy(self):
         return SceneEvent(self.x, self.y, self.state, self.keyval,
-                          self.keycode, self.button)
+                          self.keycode, self.button, self.dy)
 
 
 
@@ -2280,8 +2281,7 @@ class Scene(Parent, gtk.DrawingArea):
         self.__check_mouse(x, y)
 
     def __on_scroll(self, controller, dx, dy):
-        event = SceneEvent(x=self.mouse_x or 0, y=self.mouse_y or 0)
-        event.dy = dy
+        event = SceneEvent(x=self.mouse_x or 0, y=self.mouse_y or 0, dy=dy)
         target = self.get_sprite_at_position(event.x, event.y)
         if target:
             target.emit("on-mouse-scroll", event)

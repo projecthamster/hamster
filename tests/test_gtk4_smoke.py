@@ -27,10 +27,28 @@ class TestGtk4WidgetInstantiation(unittest.TestCase):
 
     def test_scene_event_creates(self):
         from hamster.lib.graphics import SceneEvent
-        event = SceneEvent(x=10, y=20, keyval=65, state=0)
+        event = SceneEvent(x=10, y=20, keyval=65, state=0, dy=-0.5)
         copy = event.copy()
         self.assertEqual(copy.x, 10)
         self.assertEqual(copy.keyval, 65)
+        self.assertEqual(event.dy, -0.5)
+        self.assertEqual(copy.dy, -0.5)
+
+    def test_scrolled_y(self):
+        from hamster.widgets.facttree import SCROLL_SPEED, scrolled_y
+        # zero delta leaves position unchanged
+        self.assertEqual(scrolled_y(10.0, 0.0, 100.0), 10.0)
+        # negative dy scrolls up, positive dy scrolls down
+        self.assertEqual(scrolled_y(50.0, -1.0, 100.0), 50.0 - SCROLL_SPEED)
+        self.assertEqual(scrolled_y(10.0, 1.0, 100.0), 10.0 + SCROLL_SPEED)
+        # fractional deltas keep fractional offsets
+        self.assertEqual(scrolled_y(10.0, 0.5, 100.0), 10.0 + 0.5 * SCROLL_SPEED)
+        self.assertIsInstance(scrolled_y(10.0, 0.5, 100.0), float)
+        # clamped to the requested bounds
+        self.assertEqual(scrolled_y(5.0, -1.0, 100.0), 0.0)
+        self.assertEqual(scrolled_y(95.0, 1.0, 100.0), 100.0)
+        # no clamping when max_y is omitted
+        self.assertEqual(scrolled_y(95.0, 1.0), 95.0 + SCROLL_SPEED)
 
     def test_builder_loads_ui_files(self):
         data_dir = os.path.join(os.path.dirname(__file__), '..', 'data')
