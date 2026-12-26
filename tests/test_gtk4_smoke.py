@@ -340,19 +340,210 @@ class TestGtk4WidgetInstantiation(unittest.TestCase):
         allow = {"value": False}
         guard_commas(entry, lambda: allow["value"])
 
-        entry.insert_text("ok", -1)
+        # typing and paste go through the entry's Gtk.Text delegate
+        delegate = entry.get_delegate()
+        self.assertIsNotNone(delegate)
+
+        delegate.insert_text("ok", -1)
         self.assertEqual(entry.get_text(), "ok")
 
-        entry.insert_text("a,b", -1)
+        delegate.insert_text("a,b", -1)
         self.assertEqual(entry.get_text(), "ok")
 
         entry.set_text("")
-        entry.insert_text(",", -1)
+        delegate.insert_text(",", -1)
+        self.assertEqual(entry.get_text(), "")
+
+        entry.insert_text("x,y", -1)
         self.assertEqual(entry.get_text(), "")
 
         allow["value"] = True
         entry.set_text("legacy, value")
         self.assertEqual(entry.get_text(), "legacy, value")
+
+    def test_collapsed_hover_never_exceeds_viewport(self):
+        from hamster.overview import Totals, collapsed_hover_height
+
+        self.assertEqual(collapsed_hover_height(70), 70)
+        self.assertEqual(collapsed_hover_height(90), 90)
+        self.assertEqual(collapsed_hover_height(300), 100)
+        self.assertEqual(collapsed_hover_height(0), 70)
+
+        class FakeSprite:
+            height = 70
+
+            def redraw(self):
+                pass
+
+            def animate(self, **kwargs):
+                complete = kwargs.get("on_complete")
+                if complete:
+                    complete(self)
+
+        class FakeTotals:
+            collapsed = True
+
+            def __init__(self, viewport):
+                self.height_proxy = FakeSprite()
+                self.viewport = viewport
+                self.calls = []
+
+            def _viewport_height(self):
+                return self.viewport
+
+            def change_height(self, height, **kwargs):
+                self.calls.append((height, kwargs))
+
+        # collapsed at the normal 70px viewport: hover requests no growth
+        totals = FakeTotals(70)
+        Totals.on_mouse_enter(totals)
+        Totals.on_mouse_leave(totals)
+        self.assertEqual(totals.calls, [])
+
+        # a too-small viewport must not make leave shrink below 70px either
+        totals = FakeTotals(50)
+        Totals.on_mouse_enter(totals)
+        Totals.on_mouse_leave(totals)
+        self.assertEqual(totals.calls, [])
+
+        # a slightly taller viewport is never exceeded by hover
+        totals = FakeTotals(90)
+        Totals.on_mouse_enter(totals)
+        self.assertEqual(totals.calls, [(90, {"resize_paned": False})])
+        totals.height_proxy.height = 90
+        Totals.on_mouse_leave(totals)
+        self.assertEqual(totals.calls[-1], (70, {"resize_paned": False}))
+
+        # the original peek height still applies when the viewport allows it
+        totals = FakeTotals(300)
+        Totals.on_mouse_enter(totals)
+        self.assertEqual(totals.calls, [(100, {"resize_paned": False})])
+
+        # expanded-state hover behavior is unchanged
+        expanded = FakeTotals(300)
+        expanded.collapsed = False
+        Totals.on_mouse_enter(expanded)
+        Totals.on_mouse_leave(expanded)
+        self.assertEqual(expanded.calls, [])
+
+    def test_totals_paned_drag_persists(self):
+        from hamster.overview import Overview, paned_stats_height
+
+        self.assertEqual(paned_stats_height(500, 250), 249)
+        self.assertEqual(paned_stats_height(500, 700), 0)
+
+        class FakePaned:
+            def __init__(self, height=500):
+                self.height = height
+                self.position = 0
+                self._handlers = []
+
+            def get_height(self):
+                return self.height
+
+            def get_position(self):
+                return self.position
+
+            def set_position(self, position):
+                self.position = position
+                for handler in list(self._handlers):
+                    handler(self, None)
+
+            def connect(self, signal, handler):
+                self._handlers.append(handler)
+
+        class FakeTotals:
+            collapsed = False
+
+        class FakeOverview:
+            pass
+
+        overview = FakeOverview()
+        overview.paned = FakePaned(500)
+        overview.totals = FakeTotals()
+        overview._totals_syncing_position = False
+        overview._totals_sync_position = None
+        overview._totals_dragged_height = None
+        overview.paned.connect(
+            "notify::position",
+            lambda paned, pspec: Overview.on_totals_position_changed(
+                overview, paned, pspec))
+
+        # user drags the expanded splitter, leaving a 249px stats viewport
+        overview.paned.set_position(250)
+        self.assertEqual(overview._totals_dragged_height, 249)
+
+        # set_facts refresh keeps the dragged splitter position
+        Overview.set_totals_height(overview, 400)
+        self.assertEqual(overview.paned.position, 250)
+        self.assertEqual(overview._totals_dragged_height, 249)
+
+        # collapse then expand keeps the dragged expanded position
+        overview.totals.collapsed = True
+        Overview.set_totals_height(overview, 70)
+        self.assertEqual(overview.paned.position, 429)
+        overview.totals.collapsed = False
+        Overview.set_totals_height(overview, 300)
+        self.assertEqual(overview.paned.position, 250)
+
+        # dragged requests still get the content-minimum clamp
+        overview.paned.set_position(10)
+        self.assertEqual(overview._totals_dragged_height, 489)
+        Overview.set_totals_height(overview, 300)
+        self.assertEqual(overview.paned.position, 120)
+
+        # dragging while collapsed does not change the expanded preference
+        overview.totals.collapsed = True
+        overview.paned.set_position(300)
+        self.assertEqual(overview._totals_dragged_height, 489)
+
+        # a late allocation-driven notify at the programmatic position must
+        # not latch a dragged height
+        overview.totals.collapsed = False
+        overview._totals_dragged_height = None
+        Overview.set_totals_height(overview, 300)
+        self.assertEqual(overview.paned.position, 199)
+        Overview.on_totals_position_changed(overview, overview.paned, None)
+        self.assertIsNone(overview._totals_dragged_height)
+        Overview.set_totals_height(overview, 300)
+        self.assertEqual(overview.paned.position, 199)
+
+    def test_widget_fg_color_gtk46_fallback(self):
+        from hamster.lib import graphics
+
+        class Style:
+            def get_color(self):
+                return "style-color"
+
+        class OldWidget:
+            def get_style_context(self):
+                return Style()
+
+        class NewWidget:
+            def get_color(self):
+                return "widget-color"
+
+            def get_style_context(self):
+                raise AssertionError("style context should not be used")
+
+        self.assertEqual(graphics.widget_fg_color(OldWidget()), "style-color")
+        self.assertEqual(graphics.widget_fg_color(NewWidget()), "widget-color")
+
+    def test_totals_instantiates(self):
+        import builtins
+        from hamster.overview import Totals
+
+        added_translation = not hasattr(builtins, "_")
+        if added_translation:
+            builtins._ = lambda s: s
+        try:
+            totals = Totals()
+            totals.update_colors()
+        finally:
+            if added_translation:
+                del builtins._
+
+        self.assertIsNotNone(totals)
 
 
 if __name__ == '__main__':
