@@ -1,7 +1,6 @@
 """Check local Flatpak recipes without installing runtimes or building the app."""
 
 import os
-import re
 import shutil
 import subprocess
 import tempfile
@@ -10,23 +9,6 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parent.parent
-
-
-class FlatpakWorkflowTests(unittest.TestCase):
-    def test_ci_container_image_matches_manifest_runtime_version(self):
-        manifest = (ROOT / "data" / "org.gnome.Hamster.flatpak.yml").read_text()
-        match = re.search(
-            r"^runtime-version:\s*['\"]?([^'\"\s]+)", manifest, re.MULTILINE
-        )
-        self.assertIsNotNone(match)
-        expected = (
-            "ghcr.io/flathub-infra/flatpak-github-actions:"
-            "gnome-" + match.group(1)
-        )
-        for name in ("testing.yml", "release.yml"):
-            with self.subTest(workflow=name):
-                workflow = (ROOT / ".github" / "workflows" / name).read_text()
-                self.assertIn("image: " + expected, workflow)
 
 
 @unittest.skipUnless(shutil.which("just"), "just is not installed")

@@ -50,7 +50,7 @@ xvfb-run -a python3 -m unittest tests.test_gtk4_smoke
 Tests inside the Flatpak sandbox (CI):
 
 ```bash
-xvfb-run -a dbus-launch flatpak-builder --run --filesystem="$PWD:ro" build/flatpak/tmp data/org.gnome.Hamster.flatpak.yml python3 -m unittest
+xvfb-run -a dbus-launch flatpak-builder --run build/flatpak/tmp data/org.gnome.Hamster.flatpak.yml python3 -m unittest
 ```
 
 ### Lint
@@ -73,16 +73,15 @@ the current tree it exits 0 with informational notices
 
 ### Flatpak build and bundle
 
-CI commands (run inside Flathub's
-`ghcr.io/flathub-infra/flatpak-github-actions:gnome-51` container, which
-already provides the GNOME runtime and SDK):
+CI commands:
 
 ```bash
-flatpak-builder --force-clean --disable-rofiles-fuse --repo=build/flatpak/repo build/flatpak/tmp data/org.gnome.Hamster.flatpak.yml
-VERSION=$(python3 src/hamster/version.py)
+flatpak remote-add --user --if-not-exists --from flathub https://flathub.org/repo/flathub.flatpakrepo
+flatpak-builder --user --install-deps-from=flathub --assumeyes --repo=build/flatpak/repo build/flatpak/tmp data/org.gnome.Hamster.flatpak.yml
+VERSION=$(python src/hamster/version.py)
 mkdir -p dist
 flatpak build-bundle --runtime-repo=https://flathub.org/repo/flathub.flatpakrepo build/flatpak/repo "dist/Hamster-$VERSION.flatpak" org.gnome.Hamster
-flatpak -y install "dist/Hamster-$VERSION.flatpak"
+flatpak --user -y install "dist/Hamster-$VERSION.flatpak"
 ```
 
 Local install variant from `README.md`:
@@ -96,7 +95,7 @@ The manifest is `data/org.gnome.Hamster.flatpak.yml` (runtime
 `org.gnome.Platform//51`) and uses `sources: type: dir path: ".."`, so run it
 from the repository root. `VERSION` comes from `src/hamster/version.py`; on
 the release tag it yields the version without the leading `v` (for example
-`3.1.0`). CI and `README.md` use `python3`.
+`3.1.0`). CI uses `python`; `README.md` uses `python3`.
 
 ## 2. Release-day steps
 
