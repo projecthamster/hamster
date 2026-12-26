@@ -77,8 +77,7 @@ CI commands:
 
 ```bash
 flatpak remote-add --user --if-not-exists --from flathub https://flathub.org/repo/flathub.flatpakrepo
-flatpak install --user -y flathub org.gnome.Platform//51 org.gnome.Sdk//51
-flatpak-builder --repo=build/flatpak/repo build/flatpak/tmp data/org.gnome.Hamster.flatpak.yml
+flatpak-builder --user --install-deps-from=flathub --assumeyes --repo=build/flatpak/repo build/flatpak/tmp data/org.gnome.Hamster.flatpak.yml
 VERSION=$(python src/hamster/version.py)
 mkdir -p dist
 flatpak build-bundle --runtime-repo=https://flathub.org/repo/flathub.flatpakrepo build/flatpak/repo "dist/Hamster-$VERSION.flatpak" org.gnome.Hamster
