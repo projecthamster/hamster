@@ -23,7 +23,7 @@ defaults:
   run:
     shell: bash          # enables pipefail
 env:
-  DEV_BRANCH: hamster-next
+  DEV_BRANCH: master
 
 jobs:
   check:

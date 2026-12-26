@@ -13,17 +13,17 @@ issue #585.
   already.
 - **Discuss and ask questions** in an issue. See
   [Issues and triage](#issues-and-triage) for how questions are handled.
-- **Make changes** by opening a pull request against the `hamster-next`
+- **Make changes** by opening a pull request against the `master`
   branch, as described below.
 - **Release process:** maintainers should see
   [docs/RELEASE.md](RELEASE.md) for the release checklist and tooling.
 
 ## Development branch and pull requests
 
-Development happens on the `hamster-next` branch. All changes should go
-through pull requests; pull requests should target `hamster-next`.
+Development happens on the `master` branch. All changes should go
+through pull requests; pull requests should target `master`.
 
-Direct pushes to `hamster-next`, and certainly force pushes to it, are not
+Direct pushes to `master`, and certainly force pushes to it, are not
 allowed. Branch protection is intended to enforce this; enabling and
 verifying it in the repository settings is a maintainer action.
 
@@ -71,7 +71,7 @@ While a pull request is under review, update it as follows:
 - You can also rewrite the commits in the pull request and force push the
   branch, for example after rebasing or cleaning up history. Use
   `git push --force-with-lease` on your own pull request branch; force
-  pushing to `hamster-next` is never allowed.
+  pushing to `master` is never allowed.
 - Rebasing and rewriting the history of a pull request is acceptable and
   encouraged to keep the final history clean. Where possible, *adding*
   fixup commits rather than immediately rewriting older commits can make
@@ -90,7 +90,7 @@ Before a pull request is merged:
 
 1. Any fixup commits should be squashed, if this has not already been done
    by the submitter.
-2. It is often useful to rebase the pull request on top of `hamster-next`.
+2. It is often useful to rebase the pull request on top of `master`.
 
 Merging is done with a regular merge commit. This makes explicit which
 commits belong together in the pull request and records a reference to the
