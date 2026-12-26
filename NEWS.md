@@ -5,6 +5,8 @@ Hamster has been ported from GTK3 to GTK4. This release requires Python
 runtime.
 
 Highlights:
+* Show the full activity/category/tag name and duration as a tooltip when
+  hovering over truncated labels in the overview totals (issue 501).
 * Port the application, UI files, widgets, preferences, editing window
   and graphics framework to GTK4 (PR 786), including:
   - Restored activity/category autocomplete and fixed theme colors.

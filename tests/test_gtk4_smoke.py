@@ -50,6 +50,79 @@ class TestGtk4WidgetInstantiation(unittest.TestCase):
         # no clamping when max_y is omitted
         self.assertEqual(scrolled_y(95.0, 1.0), 95.0 + SCROLL_SPEED)
 
+    def test_horizontal_bar_chart_hit_test(self):
+        from hamster.lib import datetime as dt
+        from hamster.overview import HorizontalBarChart
+
+        chart = HorizontalBarChart()
+        chart.x = 10
+        chart.y = 5
+        chart.alloc_w = 300
+        values = [
+            ("a very long activity name", dt.timedelta(hours=1)),
+            ("another activity", dt.timedelta(minutes=30)),
+        ]
+        chart.set_values(values)
+        row_h = chart.label_height * 1.5
+
+        self.assertIs(chart.value_at_scene_pos(10 + 20, 5 + 1), values[0])
+        self.assertIs(
+            chart.value_at_scene_pos(10 + 20, 5 + int(row_h) + 1), values[1])
+        self.assertIsNone(chart.value_at_scene_pos(10 - 1, 5 + 1))
+        self.assertIsNone(chart.value_at_scene_pos(10 + 301, 5 + 1))
+        self.assertIsNone(chart.value_at_scene_pos(10 + 20, 5 - 1))
+        self.assertIsNone(
+            chart.value_at_scene_pos(10 + 20, 5 + int(2 * row_h) + 1))
+
+        chart.visible = False
+        self.assertIsNone(chart.value_at_scene_pos(10 + 20, 5 + 1))
+        chart.visible = True
+        chart.set_values([])
+        self.assertIsNone(chart.value_at_scene_pos(10 + 20, 5 + 1))
+
+        no_alloc = HorizontalBarChart()
+        no_alloc.set_values(values)
+        self.assertIsNone(no_alloc.value_at_scene_pos(20, 1))
+
+    def test_totals_query_tooltip_handler(self):
+        from hamster.lib import datetime as dt
+        from hamster.overview import Totals
+
+        class FakeTooltip:
+            text = None
+
+            def set_text(self, text):
+                self.text = text
+
+        class FakeChart:
+            def __init__(self, hit):
+                self.hit = hit
+
+            def value_at_scene_pos(self, x, y):
+                return self.hit
+
+        hit = ("a very long activity name",
+               dt.timedelta(hours=1, minutes=5))
+        tooltip = FakeTooltip()
+        scene = type("FakeTotals", (), {})()
+        scene.collapsed = True
+        scene.activities_chart = FakeChart(hit)
+        scene.categories_chart = FakeChart(None)
+        scene.tag_chart = FakeChart(None)
+
+        self.assertFalse(
+            Totals.on_query_tooltip(scene, None, 10, 10, False, tooltip))
+        self.assertIsNone(tooltip.text)
+
+        scene.collapsed = False
+        self.assertTrue(
+            Totals.on_query_tooltip(scene, None, 10, 10, False, tooltip))
+        self.assertEqual(tooltip.text, "a very long activity name (01:05)")
+
+        scene.activities_chart = FakeChart(None)
+        self.assertFalse(
+            Totals.on_query_tooltip(scene, None, 10, 10, False, tooltip))
+
     def test_builder_loads_ui_files(self):
         data_dir = os.path.join(os.path.dirname(__file__), '..', 'data')
         for ui_file in ['date_range.ui', 'edit_activity.ui', 'preferences.ui']:

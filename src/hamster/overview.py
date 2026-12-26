@@ -217,6 +217,23 @@ class HorizontalBarChart(graphics.Sprite):
         self.height = len(self.values) * 14
         self._max = max(rec[1] for rec in values) if values else dt.timedelta(0)
 
+    def value_at_scene_pos(self, x, y):
+        """Return the (label, value) row at scene coordinates (x, y), or None."""
+        if not self.visible or not self.values:
+            return None
+        alloc_w = getattr(self, "alloc_w", None)
+        if not alloc_w:
+            return None
+        local_x, local_y = self.from_scene_coords(x, y)
+        if not (0 <= local_x <= alloc_w):
+            return None
+        row_height = self.label_height * 1.5
+        if row_height <= 0:
+            return None
+        if local_y < 0 or local_y >= len(self.values) * row_height:
+            return None
+        return self.values[int(local_y // row_height)]
+
     def _draw(self, context, opacity, matrix):
         g = graphics.Graphics(context)
         g.save_context()
@@ -301,6 +318,22 @@ class Totals(graphics.Scene):
         self.connect("state-flags-changed", self.on_state_flags_changed)
         self.connect("notify::css-classes", lambda *a: self.update_colors())
         self.connect("map", lambda w: self.update_colors())
+        self.set_has_tooltip(True)
+        self.connect("query-tooltip", self.on_query_tooltip)
+
+    def on_query_tooltip(self, widget, x, y, keyboard_mode, tooltip):
+        if self.collapsed:
+            return False
+        for chart in (self.activities_chart,
+                      self.categories_chart,
+                      self.tag_chart):
+            hit = chart.value_at_scene_pos(x, y)
+            if hit is not None:
+                label, value = hit
+                tooltip.set_text("{} ({})".format(
+                    label, value.format(fmt="HH:MM")))
+                return True
+        return False
 
 
     def set_facts(self, facts):
