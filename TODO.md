@@ -24,7 +24,6 @@ its user-facing change to the `## Changes in 3.1.0` section in
 
 - [ ] #660 — installation flow is non-trivial and unclear.
 - [ ] #611 — better document the project state.
-- [ ] #585 — repository policies.
 - [ ] #607 — automate NEWS generation.
 
 ## 5. Larger refactors (not blockers for a short release)
