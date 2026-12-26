@@ -84,6 +84,87 @@ class TestGtk4WidgetInstantiation(unittest.TestCase):
         no_alloc.set_values(values)
         self.assertIsNone(no_alloc.value_at_scene_pos(20, 1))
 
+    def test_horizontal_bar_chart_set_values_height(self):
+        from hamster.lib import datetime as dt
+        from hamster.overview import HorizontalBarChart
+
+        chart = HorizontalBarChart()
+        row_h = chart.label_height * 1.5
+        values = [
+            ("first", dt.timedelta(hours=1)),
+            ("second", dt.timedelta(minutes=30)),
+            ("third", dt.timedelta(minutes=10)),
+        ]
+        chart.set_values(values)
+        self.assertEqual(chart.height, int(len(values) * row_h))
+        chart.set_values([])
+        self.assertEqual(chart.height, 0)
+
+    def test_totals_expanded_height(self):
+        from hamster.lib import datetime as dt
+        from hamster.overview import Totals
+
+        class FakeChart:
+            label_height = 20
+
+            def __init__(self, rows=0):
+                self.values = [
+                    ("activity %d" % i, dt.timedelta(minutes=i + 1))
+                    for i in range(rows)
+                ]
+
+        def make_totals(activity_rows=0, category_rows=0, tag_rows=0):
+            totals = type("FakeTotals", (), {
+                "EXPANDED_CHROME_HEIGHT": Totals.EXPANDED_CHROME_HEIGHT,
+            })()
+            totals.activities_chart = FakeChart(activity_rows)
+            totals.categories_chart = FakeChart(category_rows)
+            totals.tag_chart = FakeChart(tag_rows)
+            return totals
+
+        row_h = FakeChart.label_height * 1.5
+        empty = Totals.expanded_height(make_totals())
+        self.assertGreaterEqual(empty, 100)
+        self.assertGreaterEqual(empty, Totals.EXPANDED_CHROME_HEIGHT)
+
+        one = make_totals(activity_rows=1)
+        h1 = Totals.expanded_height(one)
+        self.assertGreater(h1, empty)
+        self.assertGreaterEqual(h1, int(row_h + 100))
+
+        ten = make_totals(activity_rows=1, category_rows=10)
+        h10 = Totals.expanded_height(ten)
+        self.assertGreater(h10, h1)
+        self.assertGreaterEqual(h10, int(10 * row_h + 100))
+
+        fifteen = make_totals(activity_rows=1, category_rows=10,
+                              tag_rows=15)
+        h15 = Totals.expanded_height(fifteen)
+        self.assertGreater(h15, h10)
+        self.assertGreaterEqual(h15, int(15 * row_h + 100))
+
+    def test_totals_paned_position(self):
+        from hamster.overview import totals_paned_position
+
+        # collapsed 70px stats area in a 500px paned with a 1px handle
+        pos = totals_paned_position(500, 70, handle_width=1)
+        self.assertEqual(pos, 429)
+        self.assertEqual(500 - pos - 1, 70)
+
+        # handle margin keeps the end viewport at the requested height
+        self.assertEqual(totals_paned_position(500, 70, handle_width=2), 428)
+
+        # tall expanded stats area leaves the 120px minimum for facts
+        pos = totals_paned_position(500, 895, handle_width=1)
+        self.assertEqual(pos, 120)
+        self.assertEqual(500 - pos - 1, 379)
+
+        # tiny or unallocated paned heights never produce negative positions
+        self.assertEqual(totals_paned_position(121, 70, handle_width=1), 50)
+        self.assertEqual(totals_paned_position(50, 70, handle_width=1), 0)
+        self.assertEqual(totals_paned_position(0, 70, handle_width=1), 0)
+        self.assertEqual(totals_paned_position(-5, 70, handle_width=1), 0)
+
     def test_totals_query_tooltip_handler(self):
         from hamster.lib import datetime as dt
         from hamster.overview import Totals
