@@ -5,6 +5,7 @@ Hamster has been ported from GTK3 to GTK4. This release requires Python
 runtime.
 
 Highlights:
+* Document contribution guidelines and repository policies (issue 585).
 * Allow running from a source checkout without an installed GSettings
   schema; the schemas are compiled and GSETTINGS_SCHEMA_DIR is set
   automatically (issue 745).
