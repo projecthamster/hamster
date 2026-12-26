@@ -129,8 +129,10 @@ jobs:
           fi
           sudo apt-get update
           mkdir -p "$deb_dir/partial"
-          # Keep the downloaded packages for the next run.
+          # Keep only the downloaded .deb files for the next run.
           sudo apt-get -o Dir::Cache::archives="$deb_dir" install -yq $PACKAGES
+          sudo rm -rf "$deb_dir/partial" "$deb_dir/lock"
+          sudo chown -R "$(id -u):$(id -g)" "$deb_dir"
       - name: Test local Flatpak recipes
         run: |
           python3 -m unittest -v tests.test_flatpak_recipes
