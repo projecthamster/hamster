@@ -148,11 +148,11 @@ If familiar with github, just clone the repo and `cd` into it.
 
 ##### Download
 
-Otherwise, to get the `master` development branch (intended to be quite stable):
+Otherwise, to get the `hamster-next` development branch (intended to be quite stable):
 ```bash
-wget https://github.com/projecthamster/hamster/archive/master.zip
-unzip master.zip
-cd hamster-master
+wget https://github.com/projecthamster/hamster/archive/hamster-next.zip
+unzip hamster-next.zip
+cd hamster-hamster-next
 ```
 or a specific [release](https://github.com/projecthamster/hamster/releases):
 ```bash
@@ -238,8 +238,8 @@ python3 src/hamster-cli.py
 Advantage: running uninstalled is detected, and windows are *not* called via
 D-Bus, so that all the traces are visible.
 
-Note: You'll need recent version of hamster installed on your system (or 
-[this workaround](https://github.com/projecthamster/hamster/issues/552#issuecomment-585166000)).
+Note: the GSettings schema is compiled and located automatically, so no
+installed version of hamster is needed.
 
 #### Running tests
 

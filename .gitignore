@@ -29,3 +29,4 @@ hamster-time-tracker-*.tar.gz
 build
 *.deb
 .flatpak-builder/
+data/gschemas.compiled
