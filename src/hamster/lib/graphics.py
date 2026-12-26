@@ -51,6 +51,18 @@ class SceneEvent:
 _font_desc = "Sans 10"
 
 
+def widget_fg_color(widget):
+    """Foreground color of a widget, compatible with GTK 4.6+.
+
+    ``Gtk.Widget.get_color()`` was added in GTK 4.10; older versions only
+    expose the color through the widget's style context.
+    """
+    get_color = getattr(widget, "get_color", None)
+    if get_color is not None:
+        return get_color()
+    return widget.get_style_context().get_color()
+
+
 class ColorUtils(object):
     hex_color_normal = re.compile("#([a-fA-F0-9]{2})([a-fA-F0-9]{2})([a-fA-F0-9]{2})")
     hex_color_short = re.compile("#([a-fA-F0-9])([a-fA-F0-9])([a-fA-F0-9])")

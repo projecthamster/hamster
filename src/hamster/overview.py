@@ -289,7 +289,7 @@ class Totals(graphics.Scene):
         self.mouse_cursor = gdk.Cursor.new_from_name("pointer")
 
         self.instructions_label = layout.Label(_("Click to see stats"),
-                                               color=self.get_color(),
+                                               color=graphics.widget_fg_color(self),
                                                padding=10,
                                                expand=False)
 
@@ -393,12 +393,25 @@ class Totals(graphics.Scene):
 
         self.mouse_cursor = gdk.Cursor.new_from_name("pointer") if self.collapsed else None
 
+    def _viewport_height(self):
+        parent = self.get_parent()
+        if parent is not None:
+            height = parent.get_height()
+            if height > 0:
+                return height
+        return self.get_height()
+
     def on_mouse_enter(self, *args):
         if not self.collapsed:
             return
 
+        # collapsed stats must never request more height than the viewport
+        target = collapsed_hover_height(self._viewport_height())
+        if target <= self.height_proxy.height:
+            return
+
         def delayed_leave(sprite):
-            self.change_height(100, resize_paned=False)
+            self.change_height(target, resize_paned=False)
 
         self.height_proxy.animate(x=50, delay=0.5, duration=0,
                                   on_complete=delayed_leave,
@@ -409,8 +422,18 @@ class Totals(graphics.Scene):
         if not self.collapsed:
             return
 
+        if self.height_proxy.height <= 70:
+            return
+
+        viewport = self._viewport_height()
+        target = min(70, self.height_proxy.height)
+        if viewport > 0:
+            target = min(target, viewport)
+        if self.height_proxy.height <= target:
+            return
+
         def delayed_leave(sprite):
-            self.change_height(70, resize_paned=False)
+            self.change_height(target, resize_paned=False)
 
         self.height_proxy.animate(x=50, delay=0.5, duration=0,
                                   on_complete=delayed_leave,
@@ -434,8 +457,8 @@ class Totals(graphics.Scene):
     def _get_fg_color(self):
         root = self.get_root()
         if root:
-            return root.get_color()
-        return self.get_color()
+            return graphics.widget_fg_color(root)
+        return graphics.widget_fg_color(self)
 
     def update_colors(self):
         color = self._get_fg_color()
@@ -451,6 +474,22 @@ class Totals(graphics.Scene):
         self.activities_chart.bar_color = bar_color
         self.categories_chart.bar_color = bar_color
         self.tag_chart.bar_color = bar_color
+
+
+def collapsed_hover_height(viewport_height, collapsed_height=70,
+                           hover_height=100):
+    """Hover height request for collapsed totals, capped at the viewport."""
+    viewport = int(viewport_height or 0)
+    if viewport <= 0:
+        return collapsed_height
+    return max(0, min(hover_height, viewport))
+
+
+def paned_stats_height(paned_height, position, handle_width=1):
+    """Stats viewport height represented by a paned position."""
+    paned_h = max(0, int(paned_height))
+    handle = max(0, int(handle_width))
+    return max(0, paned_h - handle - max(0, int(position)))
 
 
 def totals_paned_position(paned_height, requested_height,
@@ -537,6 +576,11 @@ class Overview(Controller):
         main.append(self.paned)
 
         self.totals.height_changed = self.set_totals_height
+        self._totals_dragged_height = None
+        self._totals_syncing_position = False
+        self._totals_sync_position = None
+        self.paned.connect("notify::position",
+                           self.on_totals_position_changed)
         self._totals_height_synced = False
         self._totals_sync_attempts = 0
         self.window.connect("map", self.on_window_map)
@@ -691,22 +735,34 @@ class Overview(Controller):
         self.set_totals_height(height)
         return False
 
-    def _paned_handle_width(self):
-        getter = getattr(self.paned, "get_handle_width", None)
-        if callable(getter):
-            try:
-                return max(0, int(getter()))
-            except (TypeError, ValueError):
-                pass
-        return 1
+    def on_totals_position_changed(self, paned, pspec):
+        if self._totals_syncing_position:
+            return
+        if self.totals.collapsed:
+            return
+        position = paned.get_position()
+        if position == self._totals_sync_position:
+            # late notify from our own set_position or allocation clamping
+            return
+        paned_h = paned.get_height()
+        if paned_h <= 0:
+            return
+        self._totals_sync_position = None
+        self._totals_dragged_height = paned_stats_height(paned_h, position)
 
     def set_totals_height(self, height):
         paned_h = self.paned.get_height()
         if paned_h <= 0:
             return
-        position = totals_paned_position(
-            int(paned_h), height, handle_width=self._paned_handle_width())
-        self.paned.set_position(position)
+        if not self.totals.collapsed and self._totals_dragged_height is not None:
+            height = self._totals_dragged_height
+        position = totals_paned_position(int(paned_h), height)
+        self._totals_syncing_position = True
+        try:
+            self.paned.set_position(position)
+            self._totals_sync_position = self.paned.get_position()
+        finally:
+            self._totals_syncing_position = False
 
     def on_search_toggled(self, button):
         active = button.get_active()

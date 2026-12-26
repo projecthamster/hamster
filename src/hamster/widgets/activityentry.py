@@ -56,13 +56,20 @@ def extract_search(text):
 def guard_commas(entry, allow_commas):
     """Block inserted text containing commas unless allowed.
 
+    Gtk.Entry routes typing and paste through its Gtk.Text delegate, so
+    the handler must be connected there (the Entry's own signal is only
+    emitted for direct programmatic calls).  Falls back to the entry when
+    no delegate is available.
+
     Returns the handler id of the connected "insert-text" handler.
     """
     def on_insert_text(editable, text, *args):
         if "," in (text or "") and not allow_commas():
             gobject.signal_stop_emission_by_name(editable, "insert-text")
 
-    return entry.connect("insert-text", on_insert_text)
+    delegate = entry.get_delegate()
+    target = delegate if delegate is not None else entry
+    return target.connect("insert-text", on_insert_text)
 
 
 class DataRow(object):
