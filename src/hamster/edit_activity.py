@@ -61,6 +61,7 @@ class CustomFactController(Controller):
 
         self._date = None  # for the date property
         self._description_tags = ()  # tags harvested from description
+        self._updating_from_dayline = False
 
         self._gui = load_ui_file("edit_activity.ui")
         self.window = self.get_widget('custom_fact_window')
@@ -144,6 +145,8 @@ class CustomFactController(Controller):
         self.end_date.connect("day-selected", self.on_end_date_changed)
         self.end_date.expander.connect("activate",
                                          self.on_end_date_expander_activated)
+        self.dayline.connect("selection-changed",
+                             self.on_dayline_selection_changed)
         self.activity_entry.connect("changed", self.on_activity_changed)
         self.category_entry.connect("changed", self.on_category_changed)
         self._tags_changed_handler = self.tags_entry.connect(
@@ -189,6 +192,25 @@ class CustomFactController(Controller):
     def draw_preview(self, start_time, end_time=None):
         day_facts = runtime.storage.get_facts(self.date)
         self.dayline.plot(self.date, day_facts, start_time, end_time)
+
+    def on_dayline_selection_changed(self, dayline, start_time, end_time):
+        """Sync time fields after dragging an interval on the day timeline."""
+        if self._updating_from_dayline:
+            return
+        self._updating_from_dayline = True
+        try:
+            self.fact.start_time = start_time
+            self.fact.end_time = end_time
+            self.start_time.set_start_time(start_time)
+            self.start_time.time = start_time
+            self.start_date.date = start_time
+            self.end_time.set_start_time(start_time)
+            self.end_time.time = end_time
+            self.end_date.date = end_time
+        finally:
+            self._updating_from_dayline = False
+        self.validate_fields()
+        self.update_cmdline()
 
     def get_widget(self, name):
         """ skip one variable (huh) """
@@ -256,7 +278,7 @@ class CustomFactController(Controller):
             self.update_cmdline()
 
     def on_end_date_changed(self, widget):
-        if not self.master_is_cmdline:
+        if not self.master_is_cmdline and not self._updating_from_dayline:
             if self.fact.end_time:
                 time = self.fact.end_time.time()
                 self.fact.end_time = dt.datetime.combine(self.end_date.date, time)
@@ -274,7 +296,7 @@ class CustomFactController(Controller):
         self.start_date.expander.set_expanded(not previous_state)
 
     def on_end_time_changed(self, widget):
-        if not self.master_is_cmdline:
+        if not self.master_is_cmdline and not self._updating_from_dayline:
             # self.end_time.start_time() was given a datetime,
             # so self.end_time.time is a datetime too.
             end = self.end_time.time
@@ -284,7 +306,7 @@ class CustomFactController(Controller):
             self.update_cmdline()
 
     def on_start_date_changed(self, widget):
-        if not self.master_is_cmdline:
+        if not self.master_is_cmdline and not self._updating_from_dayline:
             if self.fact.start_time:
                 previous_date = self.fact.start_time.date()
                 new_date = self.start_date.date
@@ -305,7 +327,7 @@ class CustomFactController(Controller):
         self.end_date.expander.set_expanded(not previous_state)
 
     def on_start_time_changed(self, widget):
-        if not self.master_is_cmdline:
+        if not self.master_is_cmdline and not self._updating_from_dayline:
             # note: resist the temptation to preserve duration here;
             # for instance, end time might be at the beginning of next fact.
             new_time = self.start_time.time

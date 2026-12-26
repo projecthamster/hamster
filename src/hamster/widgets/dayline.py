@@ -87,8 +87,20 @@ class Selection(graphics.Sprite):
 
 
 class DayLine(graphics.Scene):
+    __gsignals__ = {
+        "selection-changed": (gobject.SIGNAL_RUN_LAST, gobject.TYPE_NONE,
+                              (gobject.TYPE_PYOBJECT, gobject.TYPE_PYOBJECT)),
+    }
+
+    # dragging snaps to the 15 minute marks of the timeline
+    SNAP_MINUTES = 15
+    # the timeline math leaves the last 15 minutes of the day unmapped
+    TIMELINE_TAIL_MINUTES = 15
+
     def __init__(self, start_time = None):
-        graphics.Scene.__init__(self)
+        # only GestureDrag is needed; do not install the generic Scene
+        # mouse/drag controllers
+        graphics.Scene.__init__(self, interactive = False)
         self.set_hexpand(True)
         self.set_vexpand(True)
         self.set_can_focus(False)
@@ -112,8 +124,17 @@ class DayLine(graphics.Scene):
         self.chosen_selection = Selection()
         self.plot_area.add_child(self.chosen_selection)
 
-        self.drag_start = None
-        self.current_x = None
+        self._dragging = False
+        self._drag_start_x = None
+        self._drag_anchor_time = None
+        self._last_emitted_selection = None
+
+        drag = gtk.GestureDrag()
+        drag.connect("drag-begin", self.on_drag_begin)
+        drag.connect("drag-update", self.on_drag_update)
+        drag.connect("drag-end", self.on_drag_end)
+        drag.connect("cancel", self.on_drag_cancel)
+        self.add_controller(drag)
 
         self.date_label = graphics.Label(color=graphics.widget_fg_color(self),
                                          x=5, y=16)
@@ -151,6 +172,81 @@ class DayLine(graphics.Scene):
 
         self.redraw()
 
+
+    def _minute_pixel(self):
+        """Minutes of the day represented by one horizontal pixel."""
+        timeline_minutes = (self.scope_hours * 60.0
+                            - self.TIMELINE_TAIL_MINUTES)
+        return timeline_minutes / self.width
+
+    def time_at_x(self, x):
+        """Convert a widget x coordinate to a time on the day timeline.
+
+        The coordinate is clamped to the visible day bounds (up to 15 minutes
+        before the day end, matching the tick math) and the resulting time is
+        snapped to SNAP_MINUTES.
+        """
+        if not self.width:
+            return self.view_time
+        x = max(0.0, min(float(x), float(self.width)))
+        minutes = x * self._minute_pixel()
+        snap = self.SNAP_MINUTES
+        minutes = int(round(minutes / snap)) * snap
+        max_minutes = (int(self.scope_hours * 60)
+                       - self.TIMELINE_TAIL_MINUTES)
+        minutes = max(0, min(minutes, max_minutes))
+        return self.view_time + dt.timedelta(minutes=minutes)
+
+    def _set_chosen_selection(self, start_time, end_time):
+        self.chosen_selection.start_time = start_time
+        self.chosen_selection.end_time = end_time
+        self.chosen_selection.width = None
+        self.chosen_selection.fixed = True
+        self.chosen_selection.visible = True
+        self.redraw()
+
+    def _emit_selection(self, start_time, end_time):
+        selection = (start_time, end_time)
+        if selection == self._last_emitted_selection:
+            return
+        self._last_emitted_selection = selection
+        self.emit("selection-changed", start_time, end_time)
+
+    def on_drag_begin(self, gesture, start_x, start_y):
+        if not self.width:
+            return
+        self._dragging = True
+        self._drag_start_x = start_x
+        self._drag_anchor_time = self.time_at_x(start_x)
+        self._last_emitted_selection = None
+        self._set_chosen_selection(self._drag_anchor_time,
+                                   self._drag_anchor_time)
+
+    def on_drag_update(self, gesture, offset_x, offset_y):
+        if not self._dragging or self._drag_start_x is None:
+            return
+        end_time = self.time_at_x(self._drag_start_x + offset_x)
+        start_time, end_time = sorted((self._drag_anchor_time, end_time))
+        self._set_chosen_selection(start_time, end_time)
+        self._emit_selection(start_time, end_time)
+
+    def on_drag_end(self, gesture, offset_x, offset_y):
+        if not self._dragging or self._drag_start_x is None:
+            return
+        end_time = self.time_at_x(self._drag_start_x + offset_x)
+        start_time, end_time = sorted((self._drag_anchor_time, end_time))
+        self._set_chosen_selection(start_time, end_time)
+        self._dragging = False
+        self._drag_start_x = None
+        self._drag_anchor_time = None
+        self._emit_selection(start_time, end_time)
+        self._last_emitted_selection = None
+
+    def on_drag_cancel(self, gesture, sequence):
+        self._dragging = False
+        self._drag_start_x = None
+        self._drag_anchor_time = None
+        self._last_emitted_selection = None
 
     def on_enter_frame(self, scene, context):
         g = graphics.Graphics(context)
