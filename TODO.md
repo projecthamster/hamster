@@ -17,7 +17,6 @@ its user-facing change to the `## Changes in 3.1.0` section in
 - [ ] #744 — GitHub workflow improvements: action versions, duplicate push/pull_request runs, and release automation.
 - [ ] #743 — Flatpak improvements: align manifest with Flathub, provides/content_rating, `--install-deps-from=flathub`, and README documentation.
 - [ ] #725 — app IDs do not match (coordinate with #743).
-- [ ] #745 — allow running without an installed GSettings schema.
 - [ ] #746 / PR #751 — replace running services (`--replace`; draft `--replace-all` PR needs the daemonization/GLib design resolved).
 - [ ] PR #690 — update `org.gnome.Hamster.GUI.metainfo.xml` (verify against #743 and #773; finish or close).
 

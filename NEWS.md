@@ -5,6 +5,9 @@ Hamster has been ported from GTK3 to GTK4. This release requires Python
 runtime.
 
 Highlights:
+* Allow running from a source checkout without an installed GSettings
+  schema; the schemas are compiled and GSETTINGS_SCHEMA_DIR is set
+  automatically (issue 745).
 * Allow marking the day selected in the overview as the start or end of a
   manual activity range from the date range popup (issue 77).
 * Show the full activity/category/tag name and duration as a tooltip when

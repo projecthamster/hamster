@@ -12,6 +12,13 @@ logger = default_logger(__name__)
 
 (__version__, installed) = get_version()
 
+if not installed:
+    # Running from a source checkout: make the local GSettings schema
+    # available before anything looks up a schema.
+    from hamster.lib.schemas import setup_source_schema
+    setup_source_schema()
+    del setup_source_schema
+
 # cleanup namespace
 del get_version
 del default_logger
