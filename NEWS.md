@@ -57,6 +57,7 @@ Highlights:
   scrolling (PR 702).
 * Allow dragging on the day timeline in the add/edit activity window to
   select a time interval and fill the start and end time fields (issue 313).
+* Document the release process in docs/RELEASE.md (issue 608).
 
 
 ## Changes in 3.0.3 (2023-11-19)

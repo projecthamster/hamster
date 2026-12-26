@@ -24,7 +24,6 @@ its user-facing change to the `## Changes in 3.1.0` section in
 ## 4. Documentation and project process
 
 - [ ] #660 — installation flow is non-trivial and unclear.
-- [ ] #608 — document and improve the release process.
 - [ ] #611 — better document the project state.
 - [ ] #585 — repository policies.
 - [ ] #607 — automate NEWS generation.
