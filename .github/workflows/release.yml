@@ -58,9 +58,16 @@ jobs:
         if: github.ref_type == 'tag'
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          read -r type sha < <(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$GITHUB_REF_NAME" --jq '.object.type+" "+.object.sha')
+          if ! ref=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$GITHUB_REF_NAME" --jq '.object.type+" "+.object.sha'); then
+            echo "::error::Could not read tag object via API for $GITHUB_REF_NAME"
+            exit 1
+          fi
+          read -r type sha <<< "$ref"
           [ "$type" = tag ] || { echo "::error::Tag is lightweight, expected git tag -s"; exit 1; }
-          reason=$(gh api "repos/$GITHUB_REPOSITORY/git/tags/$sha" --jq .verification.reason)
+          if ! reason=$(gh api "repos/$GITHUB_REPOSITORY/git/tags/$sha" --jq .verification.reason); then
+            echo "::error::Could not read tag signature via API for $GITHUB_REF_NAME"
+            exit 1
+          fi
           case "$reason" in
             valid) ;;
             unsigned|invalid|malformed_signature)
@@ -167,6 +174,10 @@ jobs:
           BASE: ${{ env.DEV_BRANCH }}
         run: |
           # 1. Only reset the development branch when the released commit is on it.
+          if ! git rev-parse --verify --quiet "${GITHUB_SHA}^{commit}" >/dev/null; then
+            echo "::error::Cannot resolve tagged commit ${GITHUB_SHA}"
+            exit 1
+          fi
           if ! git merge-base --is-ancestor "${GITHUB_SHA}^{commit}" HEAD; then
             echo "::warning::Tag is not on $BASE, no reset"
             exit 0

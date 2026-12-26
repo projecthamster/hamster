@@ -137,7 +137,7 @@ class ReleaseTestCase(unittest.TestCase):
             '## Unreleased changes\n\n\n'
             '## Changes in 3.1.0 (2026-01-15)\n\nBody.\n')
         self.assertEqual(
-            self.news.read_text(encoding='utf-8', newline=''),
+            self.news.read_bytes().decode('utf-8'),
             expected_news)
         self.assertEqual(self.version.read_bytes(), b'unreleased')
         after_first = (self.news.read_bytes(), self.version.read_bytes())
