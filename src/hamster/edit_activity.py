@@ -33,6 +33,18 @@ from hamster.lib.fact import Fact, FactError
 from hamster.lib.stuff import escape_pango
 
 
+def default_start_time(now, day=None):
+    """Return a default start time for a new fact.
+
+    Args:
+        now (datetime): current date and time.
+        day (hday or None): hamster day to place the current clock time on;
+            when None, ``now`` is returned unchanged.
+    """
+    if day is None:
+        return now
+    return dt.datetime.from_day_time(day, now.time())
+
 
 class CustomFactController(Controller):
     """Controller for a Fact edition window.
@@ -40,12 +52,16 @@ class CustomFactController(Controller):
     Args:
         action (str): "add", "clone", "edit"
         fact_id (int): used for "clone" and "edit"
+        day (hday or None): default hamster day for "add" and "clone";
+            defaults to the current day when None
     """
 
-    def __init__(self, action, fact_id=None):
+    def __init__(self, action, fact_id=None, day=None):
         Controller.__init__(self)
 
         self._date = None  # for the date property
+        self._description_tags = ()  # tags harvested from description
+        self._updating_from_dayline = False
 
         self._gui = load_ui_file("edit_activity.ui")
         self.window = self.get_widget('custom_fact_window')
@@ -58,6 +74,10 @@ class CustomFactController(Controller):
         self.category_entry = widgets.CategoryEntry(widget=self.get_widget('category'))
         self.activity_entry = widgets.ActivityEntry(widget=self.get_widget('activity'),
                                                     category_widget=self.category_entry)
+        self.activity_entry.set_tooltip_text(
+            _("Commas are not allowed in the activity name"))
+        self.category_entry.set_tooltip_text(
+            _("Commas are not allowed in the category name"))
 
         self.cmdline = widgets.CmdLineEntry(parent=self.get_widget("cmdline box"))
         cmdline_focus = gtk.EventControllerFocus()
@@ -95,10 +115,11 @@ class CustomFactController(Controller):
             self.fact = runtime.storage.get_fact(fact_id)
         elif action == "clone":
             base_fact = runtime.storage.get_fact(fact_id)
-            self.fact = base_fact.copy(start_time=dt.datetime.now(),
-                                       end_time=None)
+            self.fact = base_fact.copy(
+                start_time=default_start_time(dt.datetime.now(), day),
+                end_time=None)
         else:
-            self.fact = Fact(start_time=dt.datetime.now())
+            self.fact = Fact(start_time=default_start_time(dt.datetime.now(), day))
 
         original_fact = self.fact
         # TODO: should use hday, not date.
@@ -124,9 +145,12 @@ class CustomFactController(Controller):
         self.end_date.connect("day-selected", self.on_end_date_changed)
         self.end_date.expander.connect("activate",
                                          self.on_end_date_expander_activated)
+        self.dayline.connect("selection-changed",
+                             self.on_dayline_selection_changed)
         self.activity_entry.connect("changed", self.on_activity_changed)
         self.category_entry.connect("changed", self.on_category_changed)
-        self.tags_entry.connect("changed", self.on_tags_changed)
+        self._tags_changed_handler = self.tags_entry.connect(
+            "changed", self.on_tags_changed)
 
         # Manual signal connections (replacing connect_signals removed in GTK4)
         self.window.connect("close-request", self.on_close)
@@ -169,6 +193,25 @@ class CustomFactController(Controller):
         day_facts = runtime.storage.get_facts(self.date)
         self.dayline.plot(self.date, day_facts, start_time, end_time)
 
+    def on_dayline_selection_changed(self, dayline, start_time, end_time):
+        """Sync time fields after dragging an interval on the day timeline."""
+        if self._updating_from_dayline:
+            return
+        self._updating_from_dayline = True
+        try:
+            self.fact.start_time = start_time
+            self.fact.end_time = end_time
+            self.start_time.set_start_time(start_time)
+            self.start_time.time = start_time
+            self.start_date.date = start_time
+            self.end_time.set_start_time(start_time)
+            self.end_time.time = end_time
+            self.end_date.date = end_time
+        finally:
+            self._updating_from_dayline = False
+        self.validate_fields()
+        self.update_cmdline()
+
     def get_widget(self, name):
         """ skip one variable (huh) """
         return self._gui.get_object(name)
@@ -206,11 +249,13 @@ class CustomFactController(Controller):
             # copy the entered fact before any modification
             self.cmdline_fact = fact.copy()
             if fact.start_time is None:
-                fact.start_time = dt.datetime.now()
+                fact.start_time = default_start_time(dt.datetime.now(), self.date)
             if fact.description == previous_cmdline_fact.description:
                 # no change to description here, keep the main one
                 fact.description = self.fact.description
             self.fact = fact
+            if fact.date is not None:
+                self.date = fact.date
             self.update_fields()
 
     def on_cmdline_focus_in_event(self, widget):
@@ -222,11 +267,18 @@ class CustomFactController(Controller):
     def on_description_changed(self, text):
         if not self.master_is_cmdline:
             self.fact.description = self.figure_description()
+            old_tags = list(self.fact.tags)
+            self._description_tags = self.fact.sync_tags_from_description(
+                self._description_tags)
+            if self.fact.tags != old_tags:
+                with self.tags_entry.handler_block(
+                        self._tags_changed_handler):
+                    self.tags_entry.set_tags(self.fact.tags)
             self.validate_fields()
             self.update_cmdline()
 
     def on_end_date_changed(self, widget):
-        if not self.master_is_cmdline:
+        if not self.master_is_cmdline and not self._updating_from_dayline:
             if self.fact.end_time:
                 time = self.fact.end_time.time()
                 self.fact.end_time = dt.datetime.combine(self.end_date.date, time)
@@ -244,7 +296,7 @@ class CustomFactController(Controller):
         self.start_date.expander.set_expanded(not previous_state)
 
     def on_end_time_changed(self, widget):
-        if not self.master_is_cmdline:
+        if not self.master_is_cmdline and not self._updating_from_dayline:
             # self.end_time.start_time() was given a datetime,
             # so self.end_time.time is a datetime too.
             end = self.end_time.time
@@ -254,7 +306,7 @@ class CustomFactController(Controller):
             self.update_cmdline()
 
     def on_start_date_changed(self, widget):
-        if not self.master_is_cmdline:
+        if not self.master_is_cmdline and not self._updating_from_dayline:
             if self.fact.start_time:
                 previous_date = self.fact.start_time.date()
                 new_date = self.start_date.date
@@ -264,6 +316,7 @@ class CustomFactController(Controller):
                     # preserve fact duration
                     self.fact.end_time += delta
                     self.end_date.date = self.fact.end_time
+                self.end_time.set_start_time(self.fact.start_time)
             self.date = self.fact.date or dt.hday.today()
             self.validate_fields()
             self.update_cmdline()
@@ -274,7 +327,7 @@ class CustomFactController(Controller):
         self.end_date.expander.set_expanded(not previous_state)
 
     def on_start_time_changed(self, widget):
-        if not self.master_is_cmdline:
+        if not self.master_is_cmdline and not self._updating_from_dayline:
             # note: resist the temptation to preserve duration here;
             # for instance, end time might be at the beginning of next fact.
             new_time = self.start_time.time
@@ -283,13 +336,15 @@ class CustomFactController(Controller):
                     new_start_time = dt.datetime.combine(self.fact.start_time.date(),
                                                          new_time)
                 else:
-                    # date not specified; result must fall in current hamster_day
-                    new_start_time = dt.datetime.from_day_time(dt.hday.today(), new_time)
+                    # date not specified; result must fall in selected hamster_day
+                    new_start_time = dt.datetime.from_day_time(
+                        self.date or dt.hday.today(), new_time)
             else:
                 new_start_time = None
             self.fact.start_time = new_start_time
             # let start_date extract date or handle None
             self.start_date.date = new_start_time
+            self.end_time.set_start_time(new_start_time)
             self.validate_fields()
             self.update_cmdline()
 
@@ -304,7 +359,10 @@ class CustomFactController(Controller):
     def update_cmdline(self, select=None):
         """Update the cmdline entry content."""
         self.cmdline_fact = self.fact.copy(description=None)
-        label = self.cmdline_fact.serialized(default_day=self.date)
+        label = self.cmdline_fact.serialized_if_roundtrip(default_day=self.date)
+        if label is None:
+            # ambiguous cmdline: do not overwrite the entry text
+            return
         with self.cmdline.handler_block(self.cmdline.checker):
             self.cmdline.set_text(label)
             if select:
@@ -314,6 +372,7 @@ class CustomFactController(Controller):
 
     def update_fields(self):
         """Update gui fields content."""
+        self._description_tags = self.fact.sync_tags_from_description()
         self.start_time.time = self.fact.start_time
         self.end_time.time = self.fact.end_time
         self.end_time.set_start_time(self.fact.start_time)
@@ -340,6 +399,16 @@ class CustomFactController(Controller):
         else:
             raise ValueError("unknown status: '{}'".format(status))
 
+    def update_comma_field_errors(self, comma_field):
+        """Highlight activity/category entries containing a comma."""
+        entries = (("activity", self.activity_entry),
+                   ("category", self.category_entry))
+        for field, entry in entries:
+            if field == comma_field:
+                entry.add_css_class("error")
+            else:
+                entry.remove_css_class("error")
+
     def validate_fields(self):
         """Check fields information.
 
@@ -360,6 +429,21 @@ class CustomFactController(Controller):
 
         self.draw_preview(fact.start_time or default_dt,
                           fact.end_time or default_dt)
+
+        comma_field = fact.invalid_comma_field()
+        self.update_comma_field_errors(comma_field)
+        if comma_field == "activity":
+            self.update_status(
+                status="wrong",
+                markup=_("Commas are not allowed in the activity name"),
+            )
+            return None
+        if comma_field == "category":
+            self.update_status(
+                status="wrong",
+                markup=_("Commas are not allowed in the category name"),
+            )
+            return None
 
         try:
             runtime.storage.check_fact(fact, default_day=self.date)

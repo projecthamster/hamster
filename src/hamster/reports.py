@@ -26,6 +26,7 @@ import copy
 import itertools
 import re
 import codecs
+import base64
 import html
 from string import Template
 from textwrap import dedent
@@ -209,6 +210,11 @@ class HTMLWriter(ReportWriter):
         with open(template, 'r') as f:
             self.main_template =f.read()
 
+        # embed the template itself, since a file:// link to the installed
+        # copy is unreachable from outside a sandbox (e.g. flatpak)
+        self.template_href = "data:text/html;charset=utf-8;base64," + \
+            base64.b64encode(self.main_template.encode("utf-8")).decode("ascii")
+
 
         self.fact_row_template = self._extract_template('all_activities')
 
@@ -308,12 +314,13 @@ class HTMLWriter(ReportWriter):
 
             data_dir = runtime.data_dir,
             show_template = _("Show template"),
+            template_href = self.template_href,
             template_instructions = _("You can override it by storing your version in %(home_folder)s") % {'home_folder': runtime.home_data_dir},
 
             start_date = timegm(self.start_date.timetuple()),
             end_date = timegm(self.end_date.timetuple()),
-            facts = json_dumps([fact.as_dict() for fact in facts]),
-            date_facts = json_dumps(date_facts),
+            facts = json_dumps([fact.as_dict() for fact in facts]).replace("</", "<\\/"),
+            date_facts = json_dumps(date_facts).replace("</", "<\\/"),
 
             all_activities_rows = "\n".join(self.fact_rows)
         )

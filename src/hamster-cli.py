@@ -118,6 +118,7 @@ class Hamster(gtk.Application):
         self.fact_controller = None  # fact window controller
         self.overview_controller = None  # overview window controller
         self.preferences_controller = None  # settings window controller
+        self._fact_day = None  # default day for the next add/clone window
 
         self.connect("startup", self.on_startup)
         self.connect("activate", self.on_activate)
@@ -172,11 +173,15 @@ class Hamster(gtk.Application):
                 logger.debug("new About")
             controller = self.about_controller
         elif name in ("add", "clone", "edit"):
+            day = self._fact_day if name in ("add", "clone") else None
+            self._fact_day = None
             if self.fact_controller and self.fact_controller.window:
                 logger.warning("Fact controller already active. Please close first.")
             else:
                 fact_id = data.get_int32() if data else None
-                self.fact_controller = CustomFactController(name, fact_id=fact_id)
+                self.fact_controller = CustomFactController(name,
+                                                            fact_id=fact_id,
+                                                            day=day)
                 logger.debug("new CustomFactController")
             controller = self.fact_controller
         elif name == "overview":
@@ -207,13 +212,16 @@ class Hamster(gtk.Application):
         controller.present()
         logger.debug("window presented")
 
-    def present_fact_controller(self, action, fact_id=0):
+    def present_fact_controller(self, action, fact_id=0, day=None):
         """Present the fact controller window to add, clone or edit a fact.
 
         Args:
             action (str): "add", "clone" or "edit"
+            fact_id (int): fact id, used for "clone" and "edit"
+            day (hday or None): default hamster day for a new or cloned fact
         """
         assert action in ("add", "clone", "edit")
+        self._fact_day = day if action in ("add", "clone") else None
         if action in ("clone", "edit"):
             action_data = glib.Variant.new_int32(int(fact_id))
         else:

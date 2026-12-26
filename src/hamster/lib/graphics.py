@@ -40,14 +40,27 @@ class SceneEvent:
     keyval: int = 0
     keycode: int = 0
     button: int = 1
+    dy: float = 0.0
 
     def copy(self):
         return SceneEvent(self.x, self.y, self.state, self.keyval,
-                          self.keycode, self.button)
+                          self.keycode, self.button, self.dy)
 
 
 
 _font_desc = "Sans 10"
+
+
+def widget_fg_color(widget):
+    """Foreground color of a widget, compatible with GTK 4.6+.
+
+    ``Gtk.Widget.get_color()`` was added in GTK 4.10; older versions only
+    expose the color through the widget's style context.
+    """
+    get_color = getattr(widget, "get_color", None)
+    if get_color is not None:
+        return get_color()
+    return widget.get_style_context().get_color()
 
 
 class ColorUtils(object):
@@ -2280,8 +2293,7 @@ class Scene(Parent, gtk.DrawingArea):
         self.__check_mouse(x, y)
 
     def __on_scroll(self, controller, dx, dy):
-        event = SceneEvent(x=self.mouse_x or 0, y=self.mouse_y or 0)
-        event.dy = dy
+        event = SceneEvent(x=self.mouse_x or 0, y=self.mouse_y or 0, dy=dy)
         target = self.get_sprite_at_position(event.x, event.y)
         if target:
             target.emit("on-mouse-scroll", event)

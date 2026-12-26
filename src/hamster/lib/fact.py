@@ -220,6 +220,46 @@ class Fact(object):
         else:
             return "{}{}{}".format(name, space, datetime)
 
+    def sync_tags_from_description(self, previous_description_tags=()):
+        """Synchronize tags with the tags embedded in the description.
+
+        Remove tags harvested from the previous description, keep other
+        tags, and put description tags first so that the resulting fact
+        matches what parse_fact() would return. Return the description
+        tags so the caller can track them for the next update.
+        """
+        description_tags = get_tags_from_description(self.description)
+        previous = list(previous_description_tags)
+        remaining_tags = [
+            tag for tag in self.tags
+            if tag not in previous and tag not in description_tags
+        ]
+        self.tags = description_tags + remaining_tags
+        return description_tags
+
+    def invalid_comma_field(self):
+        """Return the field name containing an invalid comma, or None.
+
+        A comma separates the description in cmdline syntax, so commas
+        are not allowed in the activity or category name.
+        """
+        if "," in self.activity:
+            return "activity"
+        if "," in self.category:
+            return "category"
+        return None
+
+    def serialized_if_roundtrip(self, range_pos="head", default_day=None):
+        """Return serialized fact if parsing it back yields the same fact.
+
+        Return None if the serialized representation is ambiguous and
+        does not parse back to this fact.
+        """
+        text = self.serialized(range_pos=range_pos, default_day=default_day)
+        if Fact.parse(text, range_pos=range_pos, default_day=default_day) == self:
+            return text
+        return None
+
     def _set(self, **kwds):
         """Modify attributes.
 

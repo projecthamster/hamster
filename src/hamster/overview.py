@@ -214,8 +214,25 @@ class HorizontalBarChart(graphics.Sprite):
     def set_values(self, values):
         """expects a list of 2-tuples"""
         self.values = values
-        self.height = len(self.values) * 14
+        self.height = max(0, int(len(self.values) * self.label_height * 1.5))
         self._max = max(rec[1] for rec in values) if values else dt.timedelta(0)
+
+    def value_at_scene_pos(self, x, y):
+        """Return the (label, value) row at scene coordinates (x, y), or None."""
+        if not self.visible or not self.values:
+            return None
+        alloc_w = getattr(self, "alloc_w", None)
+        if not alloc_w:
+            return None
+        local_x, local_y = self.from_scene_coords(x, y)
+        if not (0 <= local_x <= alloc_w):
+            return None
+        row_height = self.label_height * 1.5
+        if row_height <= 0:
+            return None
+        if local_y < 0 or local_y >= len(self.values) * row_height:
+            return None
+        return self.values[int(local_y // row_height)]
 
     def _draw(self, context, opacity, matrix):
         g = graphics.Graphics(context)
@@ -250,9 +267,14 @@ class HorizontalBarChart(graphics.Sprite):
 
 
 class Totals(graphics.Scene):
+    #: fixed vertical space around the charts (padding, totals label,
+    #: stacked bar and chart container padding)
+    EXPANDED_CHROME_HEIGHT = 130
+
     def __init__(self):
         graphics.Scene.__init__(self)
         self.set_size_request(200, 70)
+        self.height_changed = None
         self.category_totals = layout.Label(overflow=pango.EllipsizeMode.END,
                                             x_align=0,
                                             expand=False)
@@ -267,7 +289,7 @@ class Totals(graphics.Scene):
         self.mouse_cursor = gdk.Cursor.new_from_name("pointer")
 
         self.instructions_label = layout.Label(_("Click to see stats"),
-                                               color=self.get_color(),
+                                               color=graphics.widget_fg_color(self),
                                                padding=10,
                                                expand=False)
 
@@ -301,6 +323,22 @@ class Totals(graphics.Scene):
         self.connect("state-flags-changed", self.on_state_flags_changed)
         self.connect("notify::css-classes", lambda *a: self.update_colors())
         self.connect("map", lambda w: self.update_colors())
+        self.set_has_tooltip(True)
+        self.connect("query-tooltip", self.on_query_tooltip)
+
+    def on_query_tooltip(self, widget, x, y, keyboard_mode, tooltip):
+        if self.collapsed:
+            return False
+        for chart in (self.activities_chart,
+                      self.categories_chart,
+                      self.tag_chart):
+            hit = chart.value_at_scene_pos(x, y)
+            if hit is not None:
+                label, value = hit
+                tooltip.set_text("{} ({})".format(
+                    label, value.format(fmt="HH:MM")))
+                return True
+        return False
 
 
     def set_facts(self, facts):
@@ -328,7 +366,19 @@ class Totals(graphics.Scene):
         self.category_totals.markup = "<b>Total: </b>%s; " % stuff.format_duration(grand_total)
         self.category_totals.markup += ", ".join("<b>%s:</b> %s" % (stuff.escape_pango(cat), stuff.format_duration(hours)) for cat, hours in totals['category'])
 
+        if not self.collapsed:
+            target = self.expanded_height()
+            if self.height_proxy.height != target:
+                self.change_height(target)
 
+
+
+    def expanded_height(self):
+        """Height needed to show all rows of the tallest chart."""
+        charts = (self.activities_chart, self.categories_chart, self.tag_chart)
+        max_rows = max(len(chart.values) for chart in charts)
+        row_height = self.activities_chart.label_height * 1.5
+        return max(70, int(self.EXPANDED_CHROME_HEIGHT + max_rows * row_height))
 
     def on_click(self, scene, sprite, event):
         self.collapsed = not self.collapsed
@@ -338,17 +388,30 @@ class Totals(graphics.Scene):
             self.instructions_label.opacity = 0
             self.instructions_label.animate(opacity=1, easing=Easing.Expo.ease_in)
         else:
-            self.change_height(300)
+            self.change_height(self.expanded_height())
             self.instructions_label.visible = False
 
         self.mouse_cursor = gdk.Cursor.new_from_name("pointer") if self.collapsed else None
+
+    def _viewport_height(self):
+        parent = self.get_parent()
+        if parent is not None:
+            height = parent.get_height()
+            if height > 0:
+                return height
+        return self.get_height()
 
     def on_mouse_enter(self, *args):
         if not self.collapsed:
             return
 
+        # collapsed stats must never request more height than the viewport
+        target = collapsed_hover_height(self._viewport_height())
+        if target <= self.height_proxy.height:
+            return
+
         def delayed_leave(sprite):
-            self.change_height(100)
+            self.change_height(target, resize_paned=False)
 
         self.height_proxy.animate(x=50, delay=0.5, duration=0,
                                   on_complete=delayed_leave,
@@ -359,8 +422,18 @@ class Totals(graphics.Scene):
         if not self.collapsed:
             return
 
+        if self.height_proxy.height <= 70:
+            return
+
+        viewport = self._viewport_height()
+        target = min(70, self.height_proxy.height)
+        if viewport > 0:
+            target = min(target, viewport)
+        if self.height_proxy.height <= target:
+            return
+
         def delayed_leave(sprite):
-            self.change_height(70)
+            self.change_height(target, resize_paned=False)
 
         self.height_proxy.animate(x=50, delay=0.5, duration=0,
                                   on_complete=delayed_leave,
@@ -369,10 +442,12 @@ class Totals(graphics.Scene):
     def on_state_flags_changed(self, *args):
         self.update_colors()
 
-    def change_height(self, new_height):
+    def change_height(self, new_height, resize_paned=True):
         self.stop_animation(self.height_proxy)
         def on_update_dummy(sprite):
             self.set_size_request(200, sprite.height)
+            if resize_paned and self.height_changed:
+                self.height_changed(sprite.height)
 
         self.animate(self.height_proxy,
                      height=new_height,
@@ -382,8 +457,8 @@ class Totals(graphics.Scene):
     def _get_fg_color(self):
         root = self.get_root()
         if root:
-            return root.get_color()
-        return self.get_color()
+            return graphics.widget_fg_color(root)
+        return graphics.widget_fg_color(self)
 
     def update_colors(self):
         color = self._get_fg_color()
@@ -399,6 +474,37 @@ class Totals(graphics.Scene):
         self.activities_chart.bar_color = bar_color
         self.categories_chart.bar_color = bar_color
         self.tag_chart.bar_color = bar_color
+
+
+def collapsed_hover_height(viewport_height, collapsed_height=70,
+                           hover_height=100):
+    """Hover height request for collapsed totals, capped at the viewport."""
+    viewport = int(viewport_height or 0)
+    if viewport <= 0:
+        return collapsed_height
+    return max(0, min(hover_height, viewport))
+
+
+def paned_stats_height(paned_height, position, handle_width=1):
+    """Stats viewport height represented by a paned position."""
+    paned_h = max(0, int(paned_height))
+    handle = max(0, int(handle_width))
+    return max(0, paned_h - handle - max(0, int(position)))
+
+
+def totals_paned_position(paned_height, requested_height,
+                          handle_width=1, min_facts=120, min_stats=70):
+    """Paned position leaving the requested stats viewport height.
+
+    Allows for the paned handle margin so the end child viewport is at
+    least ``requested_height`` tall, clamped to leave ``min_facts`` for
+    the facts area and never return a negative position.
+    """
+    paned_h = max(0, int(paned_height))
+    handle = max(0, int(handle_width))
+    max_stats = max(int(min_stats), paned_h - handle - int(min_facts))
+    stats_h = min(max(0, int(requested_height)), max_stats)
+    return max(0, paned_h - handle - stats_h)
 
 
 class Overview(Controller):
@@ -450,15 +556,40 @@ class Overview(Controller):
 
         window.set_child(self.fact_tree)
         window.set_vexpand(True)
-        main.append(window)
 
         self.totals = Totals()
-        main.append(self.totals)
+        self.totals_window = gtk.ScrolledWindow()
+        self.totals_window.set_policy(gtk.PolicyType.NEVER, gtk.PolicyType.AUTOMATIC)
+        self.totals_window.set_child(self.totals)
+        self.totals_window.set_vexpand(True)
+
+        self.paned = gtk.Paned(orientation=gtk.Orientation.VERTICAL)
+        self.paned.set_start_child(window)
+        self.paned.set_end_child(self.totals_window)
+        self.paned.set_resize_start_child(True)
+        self.paned.set_resize_end_child(True)
+        self.paned.set_shrink_start_child(True)
+        self.paned.set_shrink_end_child(True)
+        self.paned.set_vexpand(True)
+        # default window is 500px high, collapsed totals are 70px at the bottom
+        self.paned.set_position(380)
+        main.append(self.paned)
+
+        self.totals.height_changed = self.set_totals_height
+        self._totals_dragged_height = None
+        self._totals_syncing_position = False
+        self._totals_sync_position = None
+        self.paned.connect("notify::position",
+                           self.on_totals_position_changed)
+        self._totals_height_synced = False
+        self._totals_sync_attempts = 0
+        self.window.connect("map", self.on_window_map)
 
         # FIXME: should store and recall date_range from hamster.lib.configuration.conf
         hamster_day = dt.hday.today()
         self.header_bar.range_pick.set_range(hamster_day)
         self.header_bar.range_pick.connect("range-selected", self.on_range_selected)
+        self.header_bar.range_pick.get_popover().connect("show", self.on_range_pick_show)
         self.header_bar.add_activity_button.connect("clicked", self.on_add_activity_clicked)
         self.header_bar.stop_button.connect("clicked", self.on_stop_clicked)
         self.header_bar.search_button.connect("toggled", self.on_search_toggled)
@@ -541,9 +672,18 @@ class Overview(Controller):
         search = "%s*" % search if search else "" # search anywhere
         self.facts = self.storage.get_facts(start, end, search_terms=search)
         self.fact_tree.set_facts(self.facts, scroll_to_top=scroll_to_top)
+        self.update_range_pick_selected_day()
         self.totals.set_facts(self.facts)
         self.header_bar.stop_button.set_sensitive(
             self.facts and not self.facts[-1].end_time)
+
+    def update_range_pick_selected_day(self):
+        fact = self.fact_tree.current_fact
+        day = fact.date if fact else None
+        self.header_bar.range_pick.set_selected_day(day)
+
+    def on_range_pick_show(self, popup):
+        self.update_range_pick_selected_day()
 
     def on_range_selected(self, button, range_type, start, end):
         self.find_facts(scroll_to_top=True)
@@ -576,6 +716,53 @@ class Overview(Controller):
     def on_row_delete_called(self, tree, fact):
         self.storage.remove_fact(fact.id)
         self.find_facts()
+
+    def on_window_map(self, window):
+        self._totals_sync_attempts = 0
+        glib.timeout_add(50, self.sync_totals_height)
+        return False
+
+    def sync_totals_height(self):
+        if self._totals_height_synced:
+            return False
+        paned_h = self.paned.get_height()
+        if paned_h <= 0:
+            self._totals_sync_attempts += 1
+            return self._totals_sync_attempts < 100
+        self._totals_height_synced = True
+        proxy = getattr(self.totals, "height_proxy", None)
+        height = proxy.height if proxy is not None else 70
+        self.set_totals_height(height)
+        return False
+
+    def on_totals_position_changed(self, paned, pspec):
+        if self._totals_syncing_position:
+            return
+        if self.totals.collapsed:
+            return
+        position = paned.get_position()
+        if position == self._totals_sync_position:
+            # late notify from our own set_position or allocation clamping
+            return
+        paned_h = paned.get_height()
+        if paned_h <= 0:
+            return
+        self._totals_sync_position = None
+        self._totals_dragged_height = paned_stats_height(paned_h, position)
+
+    def set_totals_height(self, height):
+        paned_h = self.paned.get_height()
+        if paned_h <= 0:
+            return
+        if not self.totals.collapsed and self._totals_dragged_height is not None:
+            height = self._totals_dragged_height
+        position = totals_paned_position(int(paned_h), height)
+        self._totals_syncing_position = True
+        try:
+            self.paned.set_position(position)
+            self._totals_sync_position = self.paned.get_position()
+        finally:
+            self._totals_syncing_position = False
 
     def on_search_toggled(self, button):
         active = button.get_active()
@@ -642,8 +829,13 @@ class Overview(Controller):
         self.report_chooser.show(start, end)
 
     def present_fact_controller(self, action, fact_id=0):
+        if action in ("add", "clone"):
+            start, _end = self.header_bar.range_pick.get_range()
+            day = start
+        else:
+            day = None
         app = self.window.get_property("application")
-        app.present_fact_controller(action, fact_id=fact_id)
+        app.present_fact_controller(action, fact_id=fact_id, day=day)
 
     def start_new_fact(self, clone_selected=True, fallback=True):
         """Start now a new fact.

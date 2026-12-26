@@ -35,6 +35,36 @@ class TestFact(unittest.TestCase):
         self.assertEqual(fact.range.start, t1)
         self.assertEqual(fact.range.end, t2)
 
+    def test_invalid_comma_field(self):
+        start = dt.datetime(2020, 1, 15, 13, 37)
+        self.assertEqual(
+            Fact(start_time=start, activity="foo, bar").invalid_comma_field(),
+            "activity",
+        )
+        self.assertEqual(
+            Fact(start_time=start, activity="foo",
+                 category="Work, home").invalid_comma_field(),
+            "category",
+        )
+        self.assertIsNone(
+            Fact(start_time=start, activity="foo",
+                 category="Work").invalid_comma_field()
+        )
+
+    def test_serialized_if_roundtrip(self):
+        start = dt.datetime(2020, 1, 15, 13, 37)
+        fact = Fact(start_time=start, activity="foo", category="Work")
+        self.assertEqual(fact.serialized_if_roundtrip(),
+                         "2020-01-15 13:37 foo@Work")
+        self.assertIsNone(
+            Fact(start_time=start, activity="foo, bar",
+                 category="Work").serialized_if_roundtrip()
+        )
+        self.assertIsNone(
+            Fact(start_time=start, activity="foo",
+                 category="Work, home").serialized_if_roundtrip()
+        )
+
 
 class TestFactParsing(unittest.TestCase):
 
@@ -126,6 +156,54 @@ class TestFactParsing(unittest.TestCase):
         fact = Fact(activity="activity", description="review #pr in #hamster",
                     tags=["pr", "hamster"])
         self.assertEqual(fact.serialized(), "activity, review #pr in #hamster")
+
+    def test_sync_tags_from_description(self):
+        fact = Fact(activity="activity", description="review #pr",
+                    start_time=dt.datetime(2020, 1, 15, 13, 30))
+        self.assertEqual(fact.sync_tags_from_description(), ["pr"])
+        self.assertEqual(fact.tags, ["pr"])
+        self.assertEqual(Fact.parse(fact.serialized()), fact)
+
+    def test_sync_tags_preserves_other_tags(self):
+        fact = Fact(activity="activity", description="review #pr",
+                    tags=["keep"])
+        fact.sync_tags_from_description()
+        # description tags first, matching parse_fact order
+        self.assertEqual(fact.tags, ["pr", "keep"])
+        self.assertEqual(Fact.parse(fact.serialized()), fact)
+        fact = Fact(activity="activity", description="review #pr",
+                    tags=["pr", "keep"])
+        fact.sync_tags_from_description()
+        self.assertEqual(fact.tags, ["pr", "keep"])
+        self.assertEqual(Fact.parse(fact.serialized()), fact)
+
+    def test_sync_tags_replaces_old_description_tag(self):
+        fact = Fact(activity="activity", description="review #old",
+                    tags=["keep"])
+        previous = fact.sync_tags_from_description()
+        fact.description = "review #new"
+        self.assertEqual(fact.sync_tags_from_description(previous), ["new"])
+        self.assertEqual(fact.tags, ["new", "keep"])
+        self.assertEqual(Fact.parse(fact.serialized()), fact)
+
+    def test_sync_tags_removes_description_tag(self):
+        fact = Fact(activity="activity", description="review #tag",
+                    tags=["keep"])
+        previous = fact.sync_tags_from_description()
+        fact.description = "review"
+        self.assertEqual(fact.sync_tags_from_description(previous), [])
+        self.assertEqual(fact.tags, ["keep"])
+        self.assertEqual(Fact.parse(fact.serialized()), fact)
+
+    def test_sync_tags_ignores_url_anchor_and_digit_tag(self):
+        fact = Fact(activity="activity",
+                    description="see https://example.org/#hello", tags=["keep"])
+        self.assertEqual(fact.sync_tags_from_description(), [])
+        self.assertEqual(fact.tags, ["keep"])
+        fact = Fact(activity="activity", description="fix bug #123")
+        self.assertEqual(fact.sync_tags_from_description(), [])
+        self.assertEqual(fact.tags, [])
+        self.assertEqual(Fact.parse(fact.serialized()), fact)
 
     def test_tags_without_description(self):
         activity = Fact.parse("case, #tag1 #tag2")

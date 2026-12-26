@@ -24,6 +24,12 @@
     <item><p>Place tags at the end right after a comma, and start each tag with a hash mark `#`.</p></item>
 </steps>
 
+<note>
+    <p>Commas cannot be used in the activity name or category name,
+    because a comma `,` separates the activity@category from the
+    description.</p>
+</note>
+
 <p>Note that you can embed single-word tags in the description just by
 prepending a hash to any word. Note that sequences of alphanumeric
 characters that start with a digit are not considered as words so if you

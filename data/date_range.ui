@@ -107,13 +107,22 @@
                                 <property name="spacing">12</property>
                                 <child>
                                   <object class="GtkBox" id="range_start_box">
-                        
+                                    <property name="orientation">vertical</property>
+                                    <property name="spacing">8</property>
                                     <child>
                                       <object class="GtkCalendar" id="start_calendar">
                                         <property name="focusable">1</property>
                                         <property name="year">2010</property>
                                         <property name="month">5</property>
                                         <property name="day">11</property>
+                                      </object>
+                                    </child>
+                                    <child>
+                                      <object class="GtkButton" id="start_selected_day">
+                                        <property name="label" translatable="1">Selected day</property>
+                                        <property name="focusable">1</property>
+                                        <property name="receives_default">1</property>
+                                        <property name="tooltip_text" translatable="1">Use the day selected in the overview as range start</property>
                                       </object>
                                     </child>
                                   </object>
@@ -125,13 +134,22 @@
                                 </child>
                                 <child>
                                   <object class="GtkBox" id="range_end_box">
-                        
+                                    <property name="orientation">vertical</property>
+                                    <property name="spacing">8</property>
                                     <child>
                                       <object class="GtkCalendar" id="end_calendar">
                                         <property name="focusable">1</property>
                                         <property name="year">2010</property>
                                         <property name="month">5</property>
                                         <property name="day">11</property>
+                                      </object>
+                                    </child>
+                                    <child>
+                                      <object class="GtkButton" id="end_selected_day">
+                                        <property name="label" translatable="1">Selected day</property>
+                                        <property name="focusable">1</property>
+                                        <property name="receives_default">1</property>
+                                        <property name="tooltip_text" translatable="1">Use the day selected in the overview as range end</property>
                                       </object>
                                     </child>
                                   </object>
