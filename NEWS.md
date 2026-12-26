@@ -50,6 +50,8 @@ Highlights:
   (issue 758).
 * Default new and cloned activities to the start date of the selected
   overview range, and keep time-based entry on that day (issue 627).
+* Fix overview search matching the internal fact id by excluding it from
+  the full-text search index (issue 361).
 * Fix overview fact-tree touchpad and wheel scrolling on Wayland by
   consuming smooth scroll deltas, while keeping keyboard PageUp/PageDown
   scrolling (PR 702).
