@@ -101,40 +101,45 @@ class TestGtk4WidgetInstantiation(unittest.TestCase):
         self.assertEqual(chart.height, 0)
 
     def test_totals_expanded_height(self):
-        import builtins
         from hamster.lib import datetime as dt
         from hamster.overview import Totals
 
-        added_translation = not hasattr(builtins, "_")
-        if added_translation:
-            builtins._ = lambda s: s
-        try:
-            totals = Totals()
-        finally:
-            if added_translation:
-                del builtins._
+        class FakeChart:
+            label_height = 20
 
-        row_h = totals.activities_chart.label_height * 1.5
-        empty = totals.expanded_height()
+            def __init__(self, rows=0):
+                self.values = [
+                    ("activity %d" % i, dt.timedelta(minutes=i + 1))
+                    for i in range(rows)
+                ]
+
+        def make_totals(activity_rows=0, category_rows=0, tag_rows=0):
+            totals = type("FakeTotals", (), {
+                "EXPANDED_CHROME_HEIGHT": Totals.EXPANDED_CHROME_HEIGHT,
+            })()
+            totals.activities_chart = FakeChart(activity_rows)
+            totals.categories_chart = FakeChart(category_rows)
+            totals.tag_chart = FakeChart(tag_rows)
+            return totals
+
+        row_h = FakeChart.label_height * 1.5
+        empty = Totals.expanded_height(make_totals())
         self.assertGreaterEqual(empty, 100)
+        self.assertGreaterEqual(empty, Totals.EXPANDED_CHROME_HEIGHT)
 
-        one = [("a", dt.timedelta(hours=1))]
-        totals.activities_chart.set_values(one)
-        h1 = totals.expanded_height()
+        one = make_totals(activity_rows=1)
+        h1 = Totals.expanded_height(one)
         self.assertGreater(h1, empty)
         self.assertGreaterEqual(h1, int(row_h + 100))
 
-        many = [
-            ("activity %d" % i, dt.timedelta(minutes=i + 1))
-            for i in range(15)
-        ]
-        totals.categories_chart.set_values(many[:10])
-        h10 = totals.expanded_height()
+        ten = make_totals(activity_rows=1, category_rows=10)
+        h10 = Totals.expanded_height(ten)
         self.assertGreater(h10, h1)
         self.assertGreaterEqual(h10, int(10 * row_h + 100))
 
-        totals.tag_chart.set_values(many)
-        h15 = totals.expanded_height()
+        fifteen = make_totals(activity_rows=1, category_rows=10,
+                              tag_rows=15)
+        h15 = Totals.expanded_height(fifteen)
         self.assertGreater(h15, h10)
         self.assertGreaterEqual(h15, int(15 * row_h + 100))
 
