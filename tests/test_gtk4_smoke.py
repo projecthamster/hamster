@@ -45,6 +45,16 @@ class TestGtk4WidgetInstantiation(unittest.TestCase):
         data_dir = os.path.join(os.path.dirname(__file__), '..', 'data')
         self.assertFalse(os.path.exists(os.path.join(data_dir, 'stats.ui')))
 
+    def test_default_start_time(self):
+        from hamster.edit_activity import default_start_time
+        from hamster.lib import datetime as dt
+        now = dt.datetime(2026, 1, 15, 14, 30)
+        day = dt.hday(2026, 1, 10)
+        self.assertIs(default_start_time(now), now)
+        selected = default_start_time(now, day)
+        self.assertEqual(selected.hday(), day)
+        self.assertEqual(selected.time(), now.time())
+
     def test_guard_commas(self):
         from hamster.widgets.activityentry import guard_commas
         entry = gtk.Entry()

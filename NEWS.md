@@ -41,6 +41,8 @@ Highlights:
 * Block entering commas in the activity and category fields of the
   add/edit activity window and highlight legacy values containing commas
   (issue 758).
+* Default new and cloned activities to the start date of the selected
+  overview range, and keep time-based entry on that day (issue 627).
 
 
 ## Changes in 3.0.3 (2023-11-19)

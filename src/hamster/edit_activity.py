@@ -33,6 +33,18 @@ from hamster.lib.fact import Fact, FactError
 from hamster.lib.stuff import escape_pango
 
 
+def default_start_time(now, day=None):
+    """Return a default start time for a new fact.
+
+    Args:
+        now (datetime): current date and time.
+        day (hday or None): hamster day to place the current clock time on;
+            when None, ``now`` is returned unchanged.
+    """
+    if day is None:
+        return now
+    return dt.datetime.from_day_time(day, now.time())
+
 
 class CustomFactController(Controller):
     """Controller for a Fact edition window.
@@ -40,9 +52,11 @@ class CustomFactController(Controller):
     Args:
         action (str): "add", "clone", "edit"
         fact_id (int): used for "clone" and "edit"
+        day (hday or None): default hamster day for "add" and "clone";
+            defaults to the current day when None
     """
 
-    def __init__(self, action, fact_id=None):
+    def __init__(self, action, fact_id=None, day=None):
         Controller.__init__(self)
 
         self._date = None  # for the date property
@@ -100,10 +114,11 @@ class CustomFactController(Controller):
             self.fact = runtime.storage.get_fact(fact_id)
         elif action == "clone":
             base_fact = runtime.storage.get_fact(fact_id)
-            self.fact = base_fact.copy(start_time=dt.datetime.now(),
-                                       end_time=None)
+            self.fact = base_fact.copy(
+                start_time=default_start_time(dt.datetime.now(), day),
+                end_time=None)
         else:
-            self.fact = Fact(start_time=dt.datetime.now())
+            self.fact = Fact(start_time=default_start_time(dt.datetime.now(), day))
 
         original_fact = self.fact
         # TODO: should use hday, not date.
@@ -212,11 +227,13 @@ class CustomFactController(Controller):
             # copy the entered fact before any modification
             self.cmdline_fact = fact.copy()
             if fact.start_time is None:
-                fact.start_time = dt.datetime.now()
+                fact.start_time = default_start_time(dt.datetime.now(), self.date)
             if fact.description == previous_cmdline_fact.description:
                 # no change to description here, keep the main one
                 fact.description = self.fact.description
             self.fact = fact
+            if fact.date is not None:
+                self.date = fact.date
             self.update_fields()
 
     def on_cmdline_focus_in_event(self, widget):
@@ -277,6 +294,7 @@ class CustomFactController(Controller):
                     # preserve fact duration
                     self.fact.end_time += delta
                     self.end_date.date = self.fact.end_time
+                self.end_time.set_start_time(self.fact.start_time)
             self.date = self.fact.date or dt.hday.today()
             self.validate_fields()
             self.update_cmdline()
@@ -296,13 +314,15 @@ class CustomFactController(Controller):
                     new_start_time = dt.datetime.combine(self.fact.start_time.date(),
                                                          new_time)
                 else:
-                    # date not specified; result must fall in current hamster_day
-                    new_start_time = dt.datetime.from_day_time(dt.hday.today(), new_time)
+                    # date not specified; result must fall in selected hamster_day
+                    new_start_time = dt.datetime.from_day_time(
+                        self.date or dt.hday.today(), new_time)
             else:
                 new_start_time = None
             self.fact.start_time = new_start_time
             # let start_date extract date or handle None
             self.start_date.date = new_start_time
+            self.end_time.set_start_time(new_start_time)
             self.validate_fields()
             self.update_cmdline()
 

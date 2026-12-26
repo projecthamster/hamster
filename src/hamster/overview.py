@@ -642,8 +642,13 @@ class Overview(Controller):
         self.report_chooser.show(start, end)
 
     def present_fact_controller(self, action, fact_id=0):
+        if action in ("add", "clone"):
+            start, _end = self.header_bar.range_pick.get_range()
+            day = start
+        else:
+            day = None
         app = self.window.get_property("application")
-        app.present_fact_controller(action, fact_id=fact_id)
+        app.present_fact_controller(action, fact_id=fact_id, day=day)
 
     def start_new_fact(self, clone_selected=True, fallback=True):
         """Start now a new fact.
