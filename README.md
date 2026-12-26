@@ -12,82 +12,15 @@ Some additional information is available in the
 
 ## Installation
 
-### Backup database
+Upgrading from an earlier version or switching between install methods? Read
+[Upgrading or changing versions](#upgrading-or-changing-versions) first — in
+particular, back up your database before changing versions.
 
-This legacy hamster should be stable, and keep database compatibility with previous versions.  
-It should be possible to try a new version and smoothly roll back to the previous version if preferred.  
-Nevertheless, things can always go wrong. It is strongly advised to backup the database before any version change !
+### Flatpak (recommended)
 
-##### Locate the latest db
-
-```bash
-ls --reverse -clt ~/.local/share/hamster*/*.db
-```
-Backup the last file in the list. 
-
-
-### Kill hamster daemons
-
-When trying a different version, make sure to kill the running daemons:
-
-```bash
-# either step-by-step, totally safe
-pkill -f hamster-service
-pkill -f hamster-windows-service
-# check (should be empty)
-pgrep -af hamster
-
-# or be bold and kill them all at once:
-pkill -ef hamster
-```
-
-### Install from packages
-
-##### Debian and Ubuntu
-
-Package status Debian: https://tracker.debian.org/pkg/hamster-time-tracker
-Package status Ubuntu: https://launchpad.net/ubuntu/+source/hamster-time-tracker
-
-Installation:
-```sudo apt install hamster-time-tracker```
-(or graphical package installer).
-
-##### OpenSUSE
-https://software.opensuse.org/package/hamster-time-tracker
-
-##### Fedora and EPEL
-
-Package status: https://src.fedoraproject.org/rpms/hamster-time-tracker
-
-As of November 2023, hamster has only been packaged up to fc30 (with hamster version 2.0).
-
-Installation (on releases with existing package):
-```sudo dnf install hamster-time-tracker```
-(or graphical package installer).
-
-For more recent releases, refer to compilation from sources above.
-
-##### Arch Linux
-
-Project status: https://archlinux.org/packages/extra/any/hamster-time-tracker/
-
-Installation:
-```sudo pacman -S hamster-time-tracker```
-
-##### Snap
-
-Easy installation on any distribution supporting snap:  
-https://snapcraft.io/hamster-snap
-
-##### Flatpak
-
-[Flatpak](https://flatpak.org/) enables you to install Hamster in a versioned
-environment and then run it inside a sandbox. It is a method independent from
-your distribution-specific packaging system, ensuring that the application can
-always be reproducibly built, even without hunting down all of the dependencies
-yourself. Debugging is made easier as every user has the exact same environment
-at runtime. Permissions are limited to what the application really needs to
-function properly.
+[Flatpak](https://flatpak.org/) installs Hamster in a versioned sandbox
+independent of your distribution's packages, so all dependencies are handled
+for you.
 
 You can install the Hamster Flatpak from [Flathub](https://flathub.org/apps/details/org.gnome.Hamster) via:
 
@@ -103,6 +36,46 @@ To invoke Hamster from the command line, use:
 ```bash
 flatpak run org.gnome.Hamster [args...]
 ```
+
+### Install from packages
+
+#### Debian and Ubuntu
+
+Package status Debian: https://tracker.debian.org/pkg/hamster-time-tracker
+Package status Ubuntu: https://launchpad.net/ubuntu/+source/hamster-time-tracker
+
+Installation:
+```sudo apt install hamster-time-tracker```
+(or graphical package installer).
+
+#### OpenSUSE
+https://software.opensuse.org/package/hamster-time-tracker
+
+#### Fedora and EPEL
+
+Package status: https://src.fedoraproject.org/rpms/hamster-time-tracker
+
+As of November 2023, hamster has only been packaged up to fc30 (with hamster version 2.0).
+
+Installation (on releases with existing package):
+```sudo dnf install hamster-time-tracker```
+(or graphical package installer).
+
+For more recent releases, refer to installation from sources below.
+
+#### Arch Linux
+
+Project status: https://archlinux.org/packages/extra/any/hamster-time-tracker/
+
+Installation:
+```sudo pacman -S hamster-time-tracker```
+
+#### Snap
+
+Easy installation on any distribution supporting snap:  
+https://snapcraft.io/hamster-snap
+
+The GNOME Shell extension does not work with the snap (upstream extension issue #328).
 
 ### Install from sources
 
@@ -172,7 +145,10 @@ cd hamster-2.2.2
 The `umask 0022` is safe for all, but important for users with more restrictive umask,
 as discussed [here](https://github.com/projecthamster/hamster/pull/421#issuecomment-520167143).
 
-Now restart your panels/docks and you should be able to add Hamster!
+Hamster installs the `hamster` command along with the `hamster-service` and
+`hamster-windows-service` helpers, plus a D-Bus service file and an application
+menu entry. Launch Hamster from your application menu or run `hamster` from a
+terminal.
 
 ##### Flatpak
 
@@ -187,13 +163,15 @@ flatpak-builder --force-clean --user --install \
 
 For a local development build, install `flatpak`, `flatpak-builder`, and
 [just](https://just.systems/), then run `just flatpak-build` (or
-`just flatpak-rebuild` to rebuild without using the cache). These recipes add
-the Flathub remote for the current user if needed and automatically install the
-runtime and SDK specified in the manifest. The first build may require a large
-download. They build the app but do not install it; use `just flatpak-run` to
-run it. Subsequent builds reuse dependency caches in `.flatpak-builder`, but
-Hamster itself is rebuilt each time: the manifest uses a local directory source
-so that uncommitted changes are included.
+`just flatpak-rebuild` to rebuild without using the cache). These recipes run
+`flatpak-builder` with the Flathub remote and repository setup and dependency
+installation enabled, adding the Flathub remote for the current user if needed.
+The first build may require a large download. They build the app but do not
+install it; use `just flatpak-run` to run it, and `just flatpak-bundle` to
+create a standalone bundle. Subsequent
+builds reuse dependency caches in `.flatpak-builder`, but Hamster itself is
+rebuilt each time: the manifest uses a local directory source so that
+uncommitted changes are included.
 
 The app build directory is `build/flatpak/app`; the local repository and bundle
 are kept separately in `build/flatpak`. The entire `build/flatpak` directory
@@ -222,7 +200,8 @@ flatpak uninstall org.gnome.Hamster
 
 #### Development
 
-During development (As explained above, backup `hamster.db` first !),
+During development (back up `hamster.db` first — see
+[Upgrading or changing versions](#upgrading-or-changing-versions)),
 if only python files are changed 
 (*deeper changes such as the migration to gsettings require a new install*)
 the changes can be quickly tested by
@@ -240,6 +219,8 @@ D-Bus, so that all the traces are visible.
 
 Note: the GSettings schema is compiled and located automatically, so no
 installed version of hamster is needed.
+
+Shortcut: `just build` runs `./waf configure build` (it does not install).
 
 #### Running tests
 
@@ -259,6 +240,9 @@ run:
     python3 -m unittest tests.test_stuff.TestFactParsing
     python3 -m unittest tests.test_stuff.TestFactParsing.test_plain_name
 
+Shortcut: `just test` runs the same suite with the test GSettings schema
+compiled, and `just lint` runs flake8 on `src` and `tests`.
+
 ##### Flatpak
 
 To run the tests inside the flatpak, use:
@@ -268,9 +252,62 @@ flatpak-builder --run build/flatpak/app data/org.gnome.Hamster.flatpak.yml \
     python3 -m unittest
 ```
 
-#### Migrating
+Or use `just flatpak-test`, which runs the tests under `xvfb-run` with a
+session D-Bus.
 
-##### Migrating data to flatpak
+### GNOME Shell extension (optional)
+
+The GNOME Shell extension lives in its own repository:
+[projecthamster/hamster-shell-extension](https://github.com/projecthamster/hamster-shell-extension).
+It is maintained and supports GNOME Shell 46–51.
+
+Install it from the git `develop` branch as described in that repository's
+README. The last GitHub release (0.10.0, 2018) and the
+[extensions.gnome.org listing](https://extensions.gnome.org/extension/425/)
+are severely outdated — do not use them.
+
+The extension is a frontend to Hamster's `org.gnome.Hamster` D-Bus service, so
+it needs a Hamster installation that provides that service. It does not work
+with the snap. It also works with the Flatpak, which exposes the
+`org.gnome.Hamster` D-Bus name.
+
+## Upgrading or changing versions
+
+This section applies when changing versions or switching install methods; it
+is not needed for a first install.
+
+### Backup database
+
+This legacy hamster should be stable, and keep database compatibility with previous versions.
+It should be possible to try a new version and smoothly roll back to the previous version if preferred.
+Nevertheless, things can always go wrong. It is strongly advised to backup the database before any version change !
+
+#### Locate the latest db
+
+```bash
+ls --reverse -clt ~/.local/share/hamster*/*.db
+```
+Backup the last file in the list.
+
+
+### Kill hamster daemons
+
+When trying a different version, make sure to kill the running daemons:
+
+```bash
+# either step-by-step, totally safe
+pkill -f hamster-service
+pkill -f hamster-windows-service
+# check (should be empty)
+pgrep -af hamster
+
+# or be bold and kill them all at once:
+pkill -ef hamster
+```
+
+### Migrating
+
+#### Migrating data to flatpak
 
 If you would like to retain your data from a non-flatpak installation,
 you can do so by running:
@@ -283,7 +320,7 @@ gio copy -b \
 
 After checking everything works, you can remove the original database.
 
-##### Migrating from hamster-applet
+#### Migrating from hamster-applet
 
 Previously Hamster was installed everywhere under `hamster-applet`. As
 the applet is long gone, the paths and file names have changed to
