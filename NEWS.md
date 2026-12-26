@@ -55,6 +55,8 @@ Highlights:
 * Fix overview fact-tree touchpad and wheel scrolling on Wayland by
   consuming smooth scroll deltas, while keeping keyboard PageUp/PageDown
   scrolling (PR 702).
+* Allow dragging on the day timeline in the add/edit activity window to
+  select a time interval and fill the start and end time fields (issue 313).
 
 
 ## Changes in 3.0.3 (2023-11-19)

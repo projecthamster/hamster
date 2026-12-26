@@ -12,8 +12,6 @@ its user-facing change to the `## Changes in 3.1.0` section in
 
 ## 2. User-facing fixes and v3.1 milestone
 
-- [ ] #313 — Fedora: cannot drag time to select an interval.
-
 ## 3. Release and developer tooling
 
 - [ ] #744 — GitHub workflow improvements: action versions, duplicate push/pull_request runs, and release automation.

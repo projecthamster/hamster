@@ -546,5 +546,179 @@ class TestGtk4WidgetInstantiation(unittest.TestCase):
         self.assertIsNotNone(totals)
 
 
+class TestDayLineDrag(unittest.TestCase):
+
+    def _make_dayline(self):
+        from hamster.lib import datetime as dt
+        from hamster.widgets.dayline import DayLine
+        dayline = DayLine()
+        dayline.width = 1425  # one pixel per minute with the timeline math
+        dayline.view_time = dt.datetime(2026, 1, 15, 5, 30)
+        dayline.redraw = lambda: None
+        emitted = []
+        dayline.connect(
+            "selection-changed",
+            lambda widget, start, end: emitted.append((start, end)))
+        return dayline, emitted
+
+    def test_drag_selects_interval(self):
+        from hamster.lib import datetime as dt
+        dayline, emitted = self._make_dayline()
+        start = dt.datetime(2026, 1, 15, 11, 0)
+        end = dt.datetime(2026, 1, 15, 16, 0)
+
+        dayline.on_drag_begin(None, 330, 0)
+        dayline.on_drag_update(None, 300, 0)
+        self.assertEqual(dayline.chosen_selection.start_time, start)
+        self.assertEqual(dayline.chosen_selection.end_time, end)
+        self.assertIsNone(dayline.chosen_selection.width)
+        self.assertEqual(emitted[-1], (start, end))
+
+        dayline.on_drag_end(None, 300, 0)
+        self.assertEqual(emitted[-1], (start, end))
+        self.assertFalse(dayline._dragging)
+        count = len(emitted)
+        dayline.on_drag_update(None, 30, 0)
+        self.assertEqual(len(emitted), count)
+
+    def test_drag_leftwards_swaps(self):
+        from hamster.lib import datetime as dt
+        dayline, emitted = self._make_dayline()
+        start = dt.datetime(2026, 1, 15, 11, 0)
+        end = dt.datetime(2026, 1, 15, 16, 0)
+
+        dayline.on_drag_begin(None, 630, 0)
+        dayline.on_drag_update(None, -300, 0)
+        self.assertEqual(dayline.chosen_selection.start_time, start)
+        self.assertEqual(dayline.chosen_selection.end_time, end)
+        self.assertEqual(emitted[-1], (start, end))
+
+        dayline.on_drag_end(None, -300, 0)
+        self.assertEqual(emitted[-1], (start, end))
+
+    def test_drag_clamps_to_day_bounds(self):
+        from hamster.lib import datetime as dt
+        dayline, emitted = self._make_dayline()
+        day_start = dt.datetime(2026, 1, 15, 5, 30)
+        day_end = day_start + dt.timedelta(minutes=1425)
+
+        dayline.on_drag_begin(None, -100, 0)
+        dayline.on_drag_update(None, 10000, 0)
+        self.assertEqual(dayline.chosen_selection.start_time, day_start)
+        self.assertEqual(dayline.chosen_selection.end_time, day_end)
+        self.assertEqual(emitted[-1], (day_start, day_end))
+
+        dayline.on_drag_update(None, -10000, 0)
+        self.assertEqual(dayline.chosen_selection.start_time, day_start)
+        self.assertEqual(dayline.chosen_selection.end_time, day_start)
+        dayline.on_drag_end(None, -10000, 0)
+        self.assertFalse(dayline._dragging)
+
+    def test_drag_update_dedupes_signal_within_snap(self):
+        from hamster.lib import datetime as dt
+        dayline, emitted = self._make_dayline()
+        redraws = []
+        dayline.redraw = lambda: redraws.append(1)
+        start = dt.datetime(2026, 1, 15, 11, 0)
+        end = dt.datetime(2026, 1, 15, 16, 0)
+
+        dayline.on_drag_begin(None, 330, 0)
+        dayline.on_drag_update(None, 302, 0)  # x=632 -> 630 min
+        redraws_before = len(redraws)
+        dayline.on_drag_update(None, 305, 0)  # x=635 -> same snap bucket
+        # rendering still updates, but the signal is emitted only once
+        self.assertGreater(len(redraws), redraws_before)
+        self.assertEqual(emitted, [(start, end)])
+
+        dayline.on_drag_update(None, 315, 0)  # x=645 -> next snap bucket
+        self.assertEqual(
+            emitted,
+            [(start, end), (start, end + dt.timedelta(minutes=15))])
+        dayline.on_drag_end(None, 315, 0)
+        self.assertEqual(len(emitted), 2)
+
+        # cancelling resets drag state and the next drag emits again
+        dayline.on_drag_begin(None, 330, 0)
+        dayline.on_drag_cancel(None, None)
+        self.assertFalse(dayline._dragging)
+        dayline.on_drag_begin(None, 330, 0)
+        dayline.on_drag_update(None, 300, 0)
+        self.assertEqual(emitted[-1], (start, end))
+        self.assertEqual(len(emitted), 3)
+
+    def test_drag_gesture_attached(self):
+        dayline, _ = self._make_dayline()
+        controllers = dayline.observe_controllers()
+        gestures = [controllers.get_item(i)
+                    for i in range(controllers.get_n_items())]
+        self.assertTrue(
+            any(isinstance(c, gtk.GestureDrag) for c in gestures))
+
+    def test_time_at_x_snaps_and_clamps(self):
+        from hamster.lib import datetime as dt
+        dayline, _ = self._make_dayline()
+        day_start = dt.datetime(2026, 1, 15, 5, 30)
+        self.assertEqual(dayline.time_at_x(337),
+                         day_start + dt.timedelta(minutes=330))
+        self.assertEqual(dayline.time_at_x(345),
+                         day_start + dt.timedelta(minutes=345))
+        self.assertEqual(dayline.time_at_x(-10), day_start)
+        self.assertEqual(dayline.time_at_x(10000),
+                         day_start + dt.timedelta(minutes=1425))
+
+    def test_edit_activity_syncs_fields(self):
+        from hamster.edit_activity import CustomFactController
+        from hamster.lib import datetime as dt
+        from hamster.lib.fact import Fact
+
+        class FakeTimeInput:
+            def __init__(self):
+                self.time = None
+                self.start_time = None
+
+            def set_start_time(self, start_time):
+                self.start_time = start_time
+
+        class FakeCalendar:
+            date = None
+
+        class FakeController:
+            def __init__(self):
+                self._updating_from_dayline = False
+                self.master_is_cmdline = False
+                self.fact = Fact(
+                    start_time=dt.datetime(2026, 1, 15, 9, 0),
+                    end_time=dt.datetime(2026, 1, 15, 10, 0))
+                self.start_time = FakeTimeInput()
+                self.end_time = FakeTimeInput()
+                self.start_date = FakeCalendar()
+                self.end_date = FakeCalendar()
+                self.calls = []
+
+            def validate_fields(self):
+                self.calls.append("validate")
+
+            def update_cmdline(self):
+                self.calls.append("cmdline")
+
+        controller = FakeController()
+        start = dt.datetime(2026, 1, 15, 11, 0)
+        end = dt.datetime(2026, 1, 15, 16, 0)
+
+        CustomFactController.on_dayline_selection_changed(
+            controller, None, start, end)
+
+        self.assertEqual(controller.fact.start_time, start)
+        self.assertEqual(controller.fact.end_time, end)
+        self.assertEqual(controller.start_time.time, start)
+        self.assertEqual(controller.start_time.start_time, start)
+        self.assertEqual(controller.end_time.time, end)
+        self.assertEqual(controller.end_time.start_time, start)
+        self.assertEqual(controller.start_date.date, start)
+        self.assertEqual(controller.end_date.date, end)
+        self.assertFalse(controller._updating_from_dayline)
+        self.assertEqual(controller.calls, ["validate", "cmdline"])
+
+
 if __name__ == '__main__':
     unittest.main()
