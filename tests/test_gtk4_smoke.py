@@ -204,6 +204,113 @@ class TestGtk4WidgetInstantiation(unittest.TestCase):
         self.assertFalse(
             Totals.on_query_tooltip(scene, None, 10, 10, False, tooltip))
 
+    def test_range_pick_selected_day(self):
+        from hamster.lib import datetime as dt
+        from hamster.widgets.dates import RangePick
+
+        class FakeGDate:
+            def __init__(self, day):
+                self.day = day
+
+            def get_year(self):
+                return self.day.year
+
+            def get_month(self):
+                return self.day.month
+
+            def get_day_of_month(self):
+                return self.day.day
+
+        class FakeCalendar:
+            def __init__(self, day):
+                self.day = day
+                self.handlers = {}
+                self.blocked = set()
+                self.next_id = 0
+
+            def connect(self, signal, handler):
+                handler_id = self.next_id
+                self.next_id += 1
+                self.handlers[handler_id] = handler
+                return handler_id
+
+            def handler_block(self, handler_id):
+                self.blocked.add(handler_id)
+
+            def handler_unblock(self, handler_id):
+                self.blocked.discard(handler_id)
+
+            def select_day(self, gdate):
+                self.day = dt.date(gdate.get_year(), gdate.get_month(),
+                                   gdate.get_day_of_month())
+                for handler_id, handler in list(self.handlers.items()):
+                    if handler_id not in self.blocked:
+                        handler(self)
+
+            def get_date(self):
+                return FakeGDate(self.day)
+
+        class FakeButton:
+            def __init__(self):
+                self.sensitive = None
+
+            def set_sensitive(self, sensitive):
+                self.sensitive = sensitive
+
+        pick = type("FakeRangePick", (), {})()
+        pick.selected_day = None
+        pick.start_date = None
+        pick.end_date = None
+        pick.current_range = None
+        pick.emitted = []
+        widgets = {
+            "start_calendar": FakeCalendar(dt.date(2026, 1, 10)),
+            "end_calendar": FakeCalendar(dt.date(2026, 1, 20)),
+            "start_selected_day": FakeButton(),
+            "end_selected_day": FakeButton(),
+        }
+        pick.get_widget = lambda name: widgets[name]
+        pick.set_calendar_day = (
+            lambda name, day, emit=True:
+            RangePick.set_calendar_day(pick, name, day, emit=emit))
+        pick.use_selected_day = lambda name: RangePick.use_selected_day(pick, name)
+        pick.on_manual_range_apply_clicked = (
+            lambda button: RangePick.on_manual_range_apply_clicked(pick, button))
+        pick.set_range = lambda start, end: None
+        pick.emit_range = lambda range_type, start, end: pick.emitted.append(
+            (range_type, start, end))
+        pick._manual_apply_handlers = {
+            name: widgets[name].connect(
+                "day-selected",
+                lambda w: RangePick.on_manual_range_apply_clicked(pick, w))
+            for name in ("start_calendar", "end_calendar")
+        }
+
+        RangePick.set_selected_day(pick, None)
+        self.assertFalse(widgets["start_selected_day"].sensitive)
+        self.assertFalse(widgets["end_selected_day"].sensitive)
+        RangePick.on_start_selected_day_clicked(pick, None)
+        self.assertEqual(pick.emitted, [])
+
+        day = dt.date(2026, 1, 15)
+        RangePick.set_selected_day(pick, day)
+        self.assertTrue(widgets["start_selected_day"].sensitive)
+        self.assertTrue(widgets["end_selected_day"].sensitive)
+
+        RangePick.on_start_selected_day_clicked(pick, None)
+        self.assertEqual(widgets["start_calendar"].day, day)
+        self.assertEqual(len(pick.emitted), 1)
+        self.assertEqual(pick.emitted[-1],
+                         ("manual", day, dt.date(2026, 1, 20)))
+
+        end_day = dt.date(2026, 1, 5)
+        RangePick.set_selected_day(pick, end_day)
+        RangePick.on_end_selected_day_clicked(pick, None)
+        self.assertEqual(widgets["end_calendar"].day, end_day)
+        self.assertEqual(len(pick.emitted), 2)
+        self.assertEqual(pick.emitted[-1],
+                         ("manual", end_day, day))
+
     def test_builder_loads_ui_files(self):
         data_dir = os.path.join(os.path.dirname(__file__), '..', 'data')
         for ui_file in ['date_range.ui', 'edit_activity.ui', 'preferences.ui']:
