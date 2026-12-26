@@ -7,6 +7,9 @@ runtime.
 Highlights:
 * Show the full activity/category/tag name and duration as a tooltip when
   hovering over truncated labels in the overview totals (issue 501).
+* Make the overview stats area resizable with a draggable split between
+  facts and stats, scroll long stats lists, and expand totals to fit all
+  activity/category/tag entries (issue 457).
 * Port the application, UI files, widgets, preferences, editing window
   and graphics framework to GTK4 (PR 786), including:
   - Restored activity/category autocomplete and fixed theme colors.
