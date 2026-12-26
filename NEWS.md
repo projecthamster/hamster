@@ -5,6 +5,8 @@ Hamster has been ported from GTK3 to GTK4. This release requires Python
 runtime.
 
 Highlights:
+* Allow marking the day selected in the overview as the start or end of a
+  manual activity range from the date range popup (issue 77).
 * Show the full activity/category/tag name and duration as a tooltip when
   hovering over truncated labels in the overview totals (issue 501).
 * Make the overview stats area resizable with a draggable split between

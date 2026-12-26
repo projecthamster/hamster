@@ -99,13 +99,25 @@ class RangePick(gtk.MenuButton):
 
         self.start_date, self.end_date = None, None
         self.current_range = None
+        self.selected_day = None
 
         self.get_widget("day").connect("clicked", self.on_day_clicked)
         self.get_widget("week").connect("clicked", self.on_week_clicked)
         self.get_widget("month").connect("clicked", self.on_month_clicked)
-        self.get_widget("start_calendar").connect("day-selected", self.on_manual_range_apply_clicked)
-        self.get_widget("end_calendar").connect("day-selected", self.on_manual_range_apply_clicked)
+        self._manual_apply_handlers = {
+            name: self.get_widget(name).connect("day-selected", self.on_manual_range_apply_clicked)
+            for name in ("start_calendar", "end_calendar")
+        }
         self.get_widget("manual_range_apply").connect("clicked", self.on_manual_range_apply_clicked)
+        self.get_widget("start_selected_day").connect("clicked", self.on_start_selected_day_clicked)
+        self.get_widget("end_selected_day").connect("clicked", self.on_end_selected_day_clicked)
+        self.set_selected_day(None)
+
+    def set_selected_day(self, day):
+        """Set the day selected in the overview for the range start/end buttons."""
+        self.selected_day = day
+        for name in ("start_selected_day", "end_selected_day"):
+            self.get_widget(name).set_sensitive(day is not None)
 
     def set_range(self, start_date, end_date=None):
         end_date = end_date or start_date
@@ -201,19 +213,28 @@ class RangePick(gtk.MenuButton):
         return self._ui.get_object(name)
 
 
+    def set_calendar_day(self, calendar_name, day, emit=True):
+        """Select day in calendar. When emit is False, day-selected does not
+        trigger the manual range apply."""
+        from gi.repository import GLib
+        calendar = self.get_widget(calendar_name)
+        handler_id = self._manual_apply_handlers[calendar_name]
+        if not emit:
+            calendar.handler_block(handler_id)
+        try:
+            calendar.select_day(GLib.DateTime.new_local(
+                day.year, day.month, day.day, 0, 0, 0))
+        finally:
+            if not emit:
+                calendar.handler_unblock(handler_id)
+
     def on_show(self, user_data):
         self.get_widget("day_preview").set_text(stuff.format_range(self.today, self.today))
         self.get_widget("week_preview").set_text(stuff.format_range(*stuff.week(self.today)))
         self.get_widget("month_preview").set_text(stuff.format_range(*stuff.month(self.today)))
 
-        from gi.repository import GLib
-        start_cal = self.get_widget("start_calendar")
-        start_cal.select_day(GLib.DateTime.new_local(
-            self.start_date.year, self.start_date.month, self.start_date.day, 0, 0, 0))
-
-        end_cal = self.get_widget("end_calendar")
-        end_cal.select_day(GLib.DateTime.new_local(
-            self.end_date.year, self.end_date.month, self.end_date.day, 0, 0, 0))
+        self.set_calendar_day("start_calendar", self.start_date, emit=False)
+        self.set_calendar_day("end_calendar", self.end_date, emit=False)
 
         self.get_widget("day").grab_focus()
 
@@ -231,6 +252,18 @@ class RangePick(gtk.MenuButton):
         self.current_range = "month"
         self.start_date, self.end_date = stuff.month(self.today)
         self.emit_range("month", self.start_date, self.end_date)
+
+    def on_start_selected_day_clicked(self, button):
+        self.use_selected_day("start_calendar")
+
+    def on_end_selected_day_clicked(self, button):
+        self.use_selected_day("end_calendar")
+
+    def use_selected_day(self, calendar_name):
+        if self.selected_day is None:
+            return
+        self.set_calendar_day(calendar_name, self.selected_day, emit=False)
+        self.on_manual_range_apply_clicked(None)
 
     def on_manual_range_apply_clicked(self, button):
         self.current_range = "manual"

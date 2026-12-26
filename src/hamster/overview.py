@@ -545,6 +545,7 @@ class Overview(Controller):
         hamster_day = dt.hday.today()
         self.header_bar.range_pick.set_range(hamster_day)
         self.header_bar.range_pick.connect("range-selected", self.on_range_selected)
+        self.header_bar.range_pick.get_popover().connect("show", self.on_range_pick_show)
         self.header_bar.add_activity_button.connect("clicked", self.on_add_activity_clicked)
         self.header_bar.stop_button.connect("clicked", self.on_stop_clicked)
         self.header_bar.search_button.connect("toggled", self.on_search_toggled)
@@ -627,9 +628,18 @@ class Overview(Controller):
         search = "%s*" % search if search else "" # search anywhere
         self.facts = self.storage.get_facts(start, end, search_terms=search)
         self.fact_tree.set_facts(self.facts, scroll_to_top=scroll_to_top)
+        self.update_range_pick_selected_day()
         self.totals.set_facts(self.facts)
         self.header_bar.stop_button.set_sensitive(
             self.facts and not self.facts[-1].end_time)
+
+    def update_range_pick_selected_day(self):
+        fact = self.fact_tree.current_fact
+        day = fact.date if fact else None
+        self.header_bar.range_pick.set_selected_day(day)
+
+    def on_range_pick_show(self, popup):
+        self.update_range_pick_selected_day()
 
     def on_range_selected(self, button, range_type, start, end):
         self.find_facts(scroll_to_top=True)
