@@ -86,6 +86,8 @@ jobs:
     # inside the sandbox.
     name: Test the flatpak build
     runs-on: ubuntu-24.04
+    env:
+      PACKAGES: flatpak flatpak-builder dbus-x11 xvfb just
     steps:
       - name: Prepare repo
         uses: actions/checkout@v7
@@ -93,16 +95,44 @@ jobs:
         # the version number
         with:
           fetch-depth: 0
+      - name: Compute cache keys
+        id: cache-keys
+        run: |
+          echo "period=$(date -u +%G-W%V)" >> "$GITHUB_OUTPUT"
+          echo "image=${ImageOS}-${ImageVersion}" >> "$GITHUB_OUTPUT"
+          echo "packages=$(echo "$PACKAGES" | tr ' ' '-')" >> "$GITHUB_OUTPUT"
+      - name: Restore flatpak cache
+        id: flatpak-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.local/share/flatpak
+            .flatpak-builder
+          key: flatpak-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('data/org.gnome.Hamster.flatpak.yml') }}-${{ steps.cache-keys.outputs.period }}
+          # Fall back to an older week of the same manifest.
+          restore-keys: |
+            flatpak-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('data/org.gnome.Hamster.flatpak.yml') }}-
+      - name: Restore packages cache
+        id: packages-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/debs
+          key: packages-${{ runner.os }}-${{ runner.arch }}-${{ steps.cache-keys.outputs.image }}-${{ steps.cache-keys.outputs.packages }}
       - name: Install system packages
-        # It would be good to cache the GNOME Sdk, as it
-        # is rather big to download each time.
         env:
           DEBIAN_FRONTEND: noninteractive
         run: |
-          PACKAGES="flatpak flatpak-builder dbus-x11 xvfb just"
-
+          deb_dir="$HOME/debs"
+          if [ -d "$deb_dir" ] && sudo dpkg -i "$deb_dir"/*.deb; then
+            echo "Installed from cached .deb files"
+            exit 0
+          fi
           sudo apt-get update
-          sudo apt-get install -yq ${PACKAGES}
+          mkdir -p "$deb_dir/partial"
+          # Keep only the downloaded .deb files for the next run.
+          sudo apt-get -o Dir::Cache::archives="$deb_dir" install -yq $PACKAGES
+          sudo rm -rf "$deb_dir/partial" "$deb_dir/lock"
+          sudo chown -R "$(id -u):$(id -g)" "$deb_dir"
       - name: Test local Flatpak recipes
         run: |
           python3 -m unittest -v tests.test_flatpak_recipes
@@ -129,3 +159,19 @@ jobs:
         with:
           name: Flatpak application
           path: dist/*.flatpak
+          overwrite: true
+      - name: Save flatpak cache
+        # Only master saves caches; PR caches would evict them from the 10 GB limit.
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master' && steps.flatpak-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.local/share/flatpak
+            .flatpak-builder
+          key: ${{ steps.flatpak-cache.outputs.cache-primary-key }}
+      - name: Save packages cache
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master' && steps.packages-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/debs
+          key: ${{ steps.packages-cache.outputs.cache-primary-key }}
