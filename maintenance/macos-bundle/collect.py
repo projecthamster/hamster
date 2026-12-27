@@ -206,7 +206,24 @@ LAUNCHER = r"""#!/bin/sh
 # bundled hamster CLI.
 set -u
 
-HERE=$(cd "$(dirname "$0")" && pwd)
+# Resolve symlinks before locating the bundle: the launcher is commonly
+# installed on PATH as a symlink (e.g. ~/.local/bin/hamster), and $0 would
+# otherwise point at the symlink's directory instead of Contents/MacOS.
+SELF=$0
+case $SELF in
+    */*) ;;
+    *) SELF=$(command -v "$SELF" 2>/dev/null || printf '%s' "$SELF") ;;
+esac
+_n=0
+while [ -L "$SELF" ] && [ "$_n" -lt 40 ]; do
+    _link=$(readlink "$SELF")
+    case $_link in
+        /*) SELF=$_link ;;
+        *) SELF=$(dirname "$SELF")/$_link ;;
+    esac
+    _n=$((_n + 1))
+done
+HERE=$(cd "$(dirname "$SELF")" && pwd)
 CONTENTS=$(cd "$HERE/.." && pwd)
 RES="$CONTENTS/Resources"
 RUNTIME="$HOME/Library/Caches/org.gnome.Hamster/run"

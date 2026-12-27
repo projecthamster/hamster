@@ -102,6 +102,18 @@ supported.
    Locally built DMGs carry no quarantine flag and open directly; the approval
    flow only applies to downloaded copies.
 
+**Command line:** the app bundle doubles as the CLI. To get a `hamster`
+command, symlink the launcher into a directory on your `PATH`:
+
+```bash
+mkdir -p ~/.local/bin
+ln -s ~/Applications/Hamster.app/Contents/MacOS/Hamster ~/.local/bin/hamster
+```
+
+No admin rights are required; `/usr/local/bin` with `sudo` works too (adjust
+the app path if it is not in `~/Applications`). The GUI and CLI share the same
+private bus and data.
+
 Hamster uses the same data locations as a source install:
 `~/.local/share/hamster/hamster.db` (database), `~/.config/dconf/user`
 (settings), and `~/Library/Caches/org.gnome.Hamster/run` (runtime). To
