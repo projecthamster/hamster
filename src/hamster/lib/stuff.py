@@ -29,7 +29,6 @@ from gi.repository import Pango as pango
 
 from itertools import groupby
 import calendar
-import time
 import re
 import locale
 import shutil
@@ -142,8 +141,10 @@ def format_range(start_date, end_date):
 
 def week(view_date):
     # aligns start and end date to week
-    start_date = view_date - dt.timedelta(view_date.weekday() + 1)
-    start_date = start_date + dt.timedelta(locale_first_weekday())
+    python_first_weekday = (locale_first_weekday() - 1) % 7
+    start_date = view_date - dt.timedelta(
+        (view_date.weekday() - python_first_weekday) % 7
+    )
     end_date = start_date + dt.timedelta(6)
     return start_date, end_date
 
@@ -193,24 +194,23 @@ def locale_to_utf8(locale_str):
     return retval
 
 def _parse_locale_first_weekday(output):
-    """Parse glibc's `locale first_weekday week-1stday` output.
+    """Parse glibc's `locale first_weekday` output.
 
     Return the first weekday as an integer, Sunday == 0 (same numbering as
     strftime("%w")), or None if the output cannot be parsed.
     """
     lines = output.splitlines()
-    if len(lines) < 2:
+    if not lines:
         return None
 
     try:
-        week_offset = int(lines[0].strip())
-        week_start = dt.date(*time.strptime(lines[1].strip(), "%Y%m%d")[:3])
-        if not 1 <= week_offset <= 7:
-            return None
-        beginning = week_start + dt.timedelta(week_offset - 1)
-        return int(beginning.strftime("%w"))
-    except (ValueError, OverflowError):
+        first_weekday = int(lines[0].strip())
+    except ValueError:
         return None
+
+    if not 1 <= first_weekday <= 7:
+        return None
+    return first_weekday - 1
 
 
 def locale_first_weekday():
@@ -232,7 +232,7 @@ def locale_first_weekday():
 
     try:
         result = subprocess.run(
-            [locale_cmd, "first_weekday", "week-1stday"],
+            [locale_cmd, "first_weekday"],
             capture_output=True,
             text=True,
             timeout=5,
