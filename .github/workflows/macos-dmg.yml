@@ -96,8 +96,13 @@ jobs:
             -Dman=false -Dbash_completion=false -Dvapi=false \
             -Dc_args='-Wno-error=incompatible-function-pointer-types'
           meson compile -C build
+          # dconf's post-install calls gio-querymodules, which glib installs
+          # outside bin; make sure it is on PATH.
+          GQ=$(find "$PREFIX/opt/glib" -name gio-querymodules -type f 2>/dev/null | head -n1)
+          if [ -n "$GQ" ]; then export PATH="$(dirname "$GQ"):$PATH"; fi
           meson install -C build
-          test -f "$PREFIX/lib/gio/modules/libdconfsettings.so"
+          test -f "$PREFIX/lib/gio/modules/libdconfsettings.so" ||
+            test -f "$PREFIX/lib/gio/modules/libdconfsettings.dylib"
           test -x "$PREFIX/libexec/dconf-service" ||
             test -x "$PREFIX/bin/dconf-service"
 
@@ -156,8 +161,20 @@ jobs:
           export PATH="$RES/python/bin:$RES/bin:$PATH"
           export PYTHONDONTWRITEBYTECODE=1
           unset PYTHONPATH PYTHONHOME
-          "$RES/bin/dbus-daemon" --session --fork --nopidfile --print-pid \
-            --address="unix:path=$RUNTIME/bus" > "$RUNTIME/bus.pid"
+          cat > "$RUNTIME/session.conf" <<EOF
+          <!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN" "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
+          <busconfig>
+            <type>session</type>
+            <listen>unix:path=$RUNTIME/bus</listen>
+            <auth>EXTERNAL</auth>
+            <policy context="default">
+              <allow send_destination="*" eavesdrop="true"/>
+              <allow eavesdrop="true"/>
+              <allow own="*"/>
+            </policy>
+          </busconfig>
+          EOF
+          "$RES/bin/dbus-daemon" --config-file="$RUNTIME/session.conf" --fork --nopidfile --print-pid > "$RUNTIME/bus.pid"
           trap 'kill "$(head -n 1 "$RUNTIME/bus.pid")" 2>/dev/null || true' EXIT
           export DBUS_SESSION_BUS_ADDRESS="unix:path=$RUNTIME/bus"
           "$RES/python/bin/python$PYTHON_VERSION" -m unittest -v

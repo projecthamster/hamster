@@ -724,18 +724,23 @@ class Collector:
             self.dep_map.setdefault(str(path), path.resolve().name)
 
         # GIO dconf settings backend
-        gio_mod = self.find_first(
-            [self.prefix / "lib" / "gio" / "modules",
-             self.prefix / "opt" / "dconf" / "lib" / "gio" / "modules"],
-            "libdconfsettings.so")
+        gio_mod_dirs = [
+            self.prefix / "lib" / "gio" / "modules",
+            self.prefix / "opt" / "dconf" / "lib" / "gio" / "modules",
+        ]
+        gio_mod = self.find_first(gio_mod_dirs, "libdconfsettings.so")
+        if gio_mod is None:
+            gio_mod = self.find_first(gio_mod_dirs, "libdconfsettings.dylib")
         if gio_mod is not None:
-            dest = self.resources / "lib" / "gio" / "modules" / "libdconfsettings.so"
+            dest = self.resources / "lib" / "gio" / "modules" / gio_mod.name
             self.add_entry(gio_mod, dest, "module")
             cache_src = gio_mod.parent / "giomodule.cache"
             if cache_src.exists():
                 shutil.copyfile(cache_src, dest.parent / "giomodule.cache")
         else:
-            self.warnings.append("GIO dconf module missing: libdconfsettings.so")
+            self.warnings.append(
+                "GIO dconf module missing: libdconfsettings.so or "
+                "libdconfsettings.dylib")
 
         # helper executables
         exe_dirs = [
