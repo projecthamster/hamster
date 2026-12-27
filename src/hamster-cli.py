@@ -43,7 +43,7 @@ from hamster.about import About
 from hamster.edit_activity import CustomFactController
 from hamster.overview import Overview
 from hamster.preferences import PreferencesEditor
-from hamster.lib import default_logger, stuff
+from hamster.lib import default_logger, i18n, stuff
 from hamster.lib import datetime as dt
 from hamster.lib.fact import Fact
 
@@ -156,6 +156,10 @@ class Hamster(gtk.Application):
 
     def on_startup(self, data=None):
         logger.debug("startup")
+        # GtkApplication::startup runs after gtk_init, which binds GTK's own
+        # 'gtk40' domain to its compile-time locale dir; rebind it for a
+        # relocatable bundle.
+        i18n.setup_gtk_locale()
         # Must be the same as application_id. Won't be required with gtk4.
         glib.set_prgname(self.get_application_id())
         # localized name, but let's keep it simple.

@@ -1,4 +1,5 @@
 # - coding: utf-8 -
+import glob
 import os
 import locale, gettext
 
@@ -32,6 +33,53 @@ def setup_i18n():
 
     else:
         gettext.install("hamster-uninstalled")
+
+
+def setup_gtk_locale():
+    """Rebind GTK's own stock strings (gtk40 domain) to the bundle locale.
+
+    GTK binds its 'gtk40' translations to its compile-time locale directory
+    (e.g. /opt/local/share/locale) during Gtk.init(), so a relocatable bundle
+    would show English file chooser buttons even when gtk40.mo catalogs are
+    bundled.  Call this after Gtk.init() (e.g. in GtkApplication::startup) to
+    rebind the domain to the bundle's locale directory.
+
+    Only bindtextdomain is called: the default text domain must stay
+    'hamster'.  Failures are swallowed so startup can never be broken.
+    """
+    data_dir = os.environ.get("HAMSTER_DATA_DIR")
+    if not data_dir:
+        return
+    try:
+        locale_dir = os.path.realpath(os.path.join(data_dir, "locale"))
+        if not glob.glob(os.path.join(locale_dir, "*", "LC_MESSAGES",
+                                      "gtk40.mo")):
+            return
+        if hasattr(locale, "bindtextdomain"):
+            locale.bindtextdomain("gtk40", locale_dir)
+            if hasattr(locale, "bind_textdomain_codeset"):
+                locale.bind_textdomain_codeset("gtk40", "UTF-8")
+            return
+        # python-build-standalone CPython is built without gettext in
+        # _locale, so locale.bindtextdomain is absent there.  Call the
+        # bundled libintl via ctypes (same approach as the bundle's
+        # sitecustomize shim).  HAMSTER_DATA_DIR is <Resources>/share.
+        import ctypes
+        resources = os.path.dirname(os.path.abspath(data_dir))
+        libs = sorted(glob.glob(
+            os.path.join(resources, "lib", "libintl*.dylib")))
+        if not libs:
+            return
+        intl = ctypes.CDLL(libs[0])
+        intl.bindtextdomain.argtypes = [ctypes.c_char_p, ctypes.c_char_p]
+        intl.bindtextdomain.restype = ctypes.c_char_p
+        intl.bindtextdomain(b"gtk40", os.fsencode(locale_dir))
+        if hasattr(intl, "bind_textdomain_codeset"):
+            intl.bind_textdomain_codeset.argtypes = [
+                ctypes.c_char_p, ctypes.c_char_p]
+            intl.bind_textdomain_codeset(b"gtk40", b"UTF-8")
+    except Exception:
+        pass
 
 
 def C_(ctx, s):
