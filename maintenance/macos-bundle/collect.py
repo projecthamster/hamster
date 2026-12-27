@@ -295,12 +295,21 @@ write_wrapper() {
 }
 
 PYTHON_Q=$(quote_sq "$RES/python/bin/python3.12")
-write_wrapper "$RUNTIME/bin/hamster" "$PYTHON_Q" "$(quote_sq "$RES/bin/hamster")"
+# The GUI interpreter is invoked through a symlink in Contents/MacOS (created
+# by collect.py).  NSBundle only resolves the main bundle to Hamster.app when
+# the running executable lives in Contents/MacOS; AppKit then reads the
+# bundle's CFBundleName and its Resources/<lang>.lproj localizations, which
+# localizes the native Window menu and standard panels (NSSavePanel).  Running
+# Resources/python/bin/pythonX.Y directly leaves mainBundle at python/bin, so
+# those stay English and the app menu is named "python3.x".  Same interpreter,
+# so the non-GUI services keep using PYTHON_Q.
+GUI_PYTHON_Q=$(quote_sq "$CONTENTS/MacOS/python3.12")
+write_wrapper "$RUNTIME/bin/hamster" "$GUI_PYTHON_Q" "$(quote_sq "$RES/bin/hamster")"
 write_wrapper "$RUNTIME/bin/hamster-service" "$PYTHON_Q" \
     "$(quote_sq "$RES/libexec/hamster/hamster-service")"
 write_wrapper "$RUNTIME/bin/hamster-windows-service" "$PYTHON_Q" \
     "$(quote_sq "$RES/libexec/hamster/hamster-windows-service")"
-write_wrapper "$RUNTIME/bin/hamster-gui-service" "$PYTHON_Q" \
+write_wrapper "$RUNTIME/bin/hamster-gui-service" "$GUI_PYTHON_Q" \
     "$(quote_sq "$RES/bin/hamster")" "'--gapplication-service'"
 write_wrapper "$RUNTIME/bin/dconf-service" "$(quote_sq "$RES/bin/dconf-service")"
 
@@ -402,7 +411,7 @@ if [ "$#" -eq 0 ]; then
     set -- overview
 fi
 
-"$RES/python/bin/python3.12" "$RES/bin/hamster" "$@"
+"$CONTENTS/MacOS/python3.12" "$RES/bin/hamster" "$@"
 """
 
 
@@ -1222,6 +1231,19 @@ class Collector:
         launcher.write_text(LAUNCHER.replace(
             "python3.12", "python" + self.python_version))
         os.chmod(launcher, 0o755)
+
+        # GUI interpreter symlink in Contents/MacOS.  NSBundle resolves the
+        # main bundle to Hamster.app only when the running executable lives in
+        # Contents/MacOS; AppKit then reads CFBundleName (application-menu
+        # title) and the Resources/<lang>.lproj localizations (native Window
+        # menu and standard panels such as NSSavePanel).  The target is
+        # relative so the bundle stays relocatable; it is the same,
+        # already-signed interpreter, so no extra code signing is needed.
+        gui_python = self.contents / "MacOS" / ("python" + self.python_version)
+        gui_python.unlink(missing_ok=True)
+        gui_python.symlink_to(
+            Path("..") / "Resources" / "python" / "bin"
+            / ("python" + self.python_version))
 
     # ---- pruning --------------------------------------------------------
 
