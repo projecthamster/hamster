@@ -19,7 +19,8 @@ Ship a self-contained `Hamster.app` inside `Hamster-<version>-arm64.dmg`:
 - Drag-to-Applications install. **v1 ships ad-hoc signed** (maintainer
   decision 2026-12-27): no project-owned Developer ID membership exists,
   and personal credentials will not be placed in CI. Gatekeeper therefore
-  requires a one-time right-click → Open (documented for users). Developer
+  requires a one-time approval: System Settings → Privacy & Security →
+  Open Anyway (macOS 15+ removed the right-click → Open bypass). Developer
   ID signing + notarization remain the target state once the project has
   its own membership; the pipeline keeps them as optional stages.
 - Same data locations as the source guide for v1
@@ -202,15 +203,16 @@ the same version. Tag `v<version>` triggers the release workflow.
   owns a Developer ID membership.
 - Workflow: on `v*` tag → build → ad-hoc sign → DMG → attach DMG +
   sha256 to the GitHub Release (notes from `release.py`), with the
-  Gatekeeper right-click → Open note in the release body.
+  Gatekeeper Open Anyway note in the release body.
 
 ## 8. Verification (definition of done)
 
 - `otool -L` audit: **zero** references to `/opt/local`, `/usr/local`
   or Cellar paths in any bundled Mach-O.
 - `codesign --verify --deep --strict` passes after launch. v1 (ad-hoc):
-  `spctl -a -vv` rejects as expected — verify the one-time right-click →
-  Open override works on a quarantined copy. (Notarized target state:
+  `spctl -a -vv` rejects as expected — verify the one-time override on a
+  quarantined copy (System Settings → Privacy & Security → Open Anyway;
+  terminal alternative: xattr -dr com.apple.quarantine). (Notarized target state:
   `spctl` passes, `stapler validate` passes.)
 - Clean-room test: macOS 27 VM (or fresh user account) **without**
   MacPorts/Homebrew — mount DMG, drag to Applications, launch:
@@ -249,8 +251,8 @@ the same version. Tag `v<version>` triggers the release workflow.
 
 1. **Signing: ad-hoc for v1.** No project-owned Apple Developer membership
    exists (the maintainer is not Account Holder of the cadastre team and
-   will not lend personal credentials to CI). Users right-click → Open
-   once. Developer ID + notarization become possible when the project
+   will not lend personal credentials to CI). Users approve once via
+   System Settings → Privacy & Security → Open Anyway (macOS 15+ flow). Developer ID + notarization become possible when the project
    owns a membership; CI stays credential-free until then.
 2. **Python 3.12** for the bundle (matches the verified stack) — confirmed.
 3. **XDG data locations for v1** (shared with source installs) — confirmed;
