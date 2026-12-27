@@ -253,6 +253,21 @@ if [ -z "${GTK_THEME-}" ] && \
     export GTK_THEME=Adwaita:dark
 fi
 
+# Follow the macOS system language.  Apps launched from Finder/Dock get no
+# LANG/LC_ALL/LANGUAGE environment, so gettext (env-driven) would always fall
+# back to English; macOS stores the user's languages in NSUserDefaults
+# (AppleLanguages, e.g. "de-DE").  GTK/gettext read the locale environment and
+# Gtk.init() activates it, so bridge it here.  Respect explicit overrides.
+if [ -z "${LANGUAGE-}" ] && [ -z "${LANG-}" ] && [ -z "${LC_ALL-}" ]; then
+    _apple_lang=$(defaults read -g AppleLanguages 2>/dev/null \
+        | sed -n 's/^[[:space:]]*"\([^"]*\)".*/\1/p' | head -n1)
+    if [ -n "$_apple_lang" ]; then
+        _locale=$(printf '%s' "$_apple_lang" | tr '-' '_')
+        export LANG="$_locale.UTF-8"
+        export LANGUAGE="$_locale"
+    fi
+fi
+
 mkdir -p "$RUNTIME/bin" "$RUNTIME/dbus-1/services"
 chmod 700 "$RUNTIME"
 
