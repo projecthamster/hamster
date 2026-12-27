@@ -11,6 +11,11 @@ No source changes are needed: hamster is pure Python + PyGObject/GTK4 +
 pycairo + dbus-python + sqlite3. All macOS-specific issues are in the
 surrounding platform plumbing (packages, session bus, dconf shared memory).
 
+> **Ready-made app:** if you just want to run Hamster on Apple Silicon, use the
+> DMG from [GitHub Releases](https://github.com/projecthamster/hamster/releases) —
+> see ["macOS (DMG)"](../README.md#macos-dmg) in the README. This guide is for
+> building from source with MacPorts or Homebrew.
+
 ## Architecture on macOS
 
 ```
