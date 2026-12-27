@@ -1,0 +1,258 @@
+# Build the self-contained, ad-hoc signed Hamster.app and DMG.
+# Credential-free: no signing certificates or notary credentials are used.
+# See docs/macos-dmg-release.md and maintenance/macos-bundle/README.md.
+name: macOS DMG
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Bundle version without leading v
+        type: string
+        default: 3.0.3-dev
+
+permissions:
+  contents: read
+concurrency:
+  group: macos-dmg-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'workflow_dispatch' }}
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  bundle:
+    name: Build macOS DMG (arm64)
+    # xcode-27 is arm64 macOS 27 (GA); fallback label: macos-26.
+    runs-on: xcode-27
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      HOMEBREW_NO_INSTALL_CLEANUP: "1"
+      HOMEBREW_NO_ENV_HINTS: "1"
+      DCONF_VERSION: "0.40.0"
+      PYTHON_VERSION: "3.14"
+      PYTHON_PATCH: "3.14.11"
+      PBS_TAG: "20261215"
+      PBS_SHA256: "1484d8e95022ead98930a7adb668a33f318c23e99ac148b416d8b9c31f37fcd9"
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0, persist-credentials: false }
+
+      - name: Determine version
+        id: version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            tag=$GITHUB_REF_NAME
+            [[ "$tag" =~ ^v[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] || {
+              echo "::error::$tag is not a final release tag"; exit 1; }
+            version=${tag#v}
+          else
+            version=${INPUT_VERSION:-3.0.3-dev}
+          fi
+          case "$version" in
+            ''|v*|*[[:space:]]*|*/*|*:*)
+              echo "::error::invalid version '$version'"; exit 1 ;;
+          esac
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Put Homebrew on PATH
+        run: echo "$(brew --prefix)/bin" >> "$GITHUB_PATH"
+
+      - name: Check release metadata
+        if: github.ref_type == 'tag'
+        run: python3 maintenance/release.py check "$VERSION"
+
+      - name: Cache Homebrew downloads
+        uses: actions/cache@v6
+        with:
+          path: ~/Library/Caches/Homebrew
+          key: brew-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/workflows/macos-dmg.yml') }}
+
+      - name: Install Homebrew dependencies
+        run: |
+          brew install gtk4 pygobject3 py3cairo dbus intltool itstool \
+                       adwaita-icon-theme hicolor-icon-theme gettext librsvg \
+                       gobject-introspection glib meson ninja pkgconf \
+                       python@3.14
+
+      - name: Build and install dconf from source
+        # Homebrew has no dconf formula; the release tarball ships
+        # pre-generated C, so Vala is not required (docs/macos.md §1b).
+        run: |
+          PREFIX=$(brew --prefix)
+          export PKG_CONFIG_PATH="$PREFIX/lib/pkgconfig:$PREFIX/share/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+          work="$RUNNER_TEMP/dconf-build"
+          rm -rf "$work" && mkdir -p "$work" && cd "$work"
+          curl -fsSLO "https://download.gnome.org/sources/dconf/${DCONF_VERSION%.*}/dconf-${DCONF_VERSION}.tar.xz"
+          tar xf "dconf-${DCONF_VERSION}.tar.xz"
+          cd "dconf-${DCONF_VERSION}"
+          meson setup build --prefix="$PREFIX" \
+            -Dman=false -Dbash_completion=false -Dvapi=false \
+            -Dc_args='-Wno-error=incompatible-function-pointer-types'
+          meson compile -C build
+          meson install -C build
+          test -f "$PREFIX/lib/gio/modules/libdconfsettings.so"
+          test -x "$PREFIX/libexec/dconf-service" ||
+            test -x "$PREFIX/bin/dconf-service"
+
+      - name: Download relocatable CPython
+        run: |
+          asset="cpython-${PYTHON_PATCH}+${PBS_TAG}-aarch64-apple-darwin-install_only.tar.gz"
+          url="https://github.com/astral-sh/python-build-standalone/releases/download/${PBS_TAG}/${asset//+/%2B}"
+          mkdir -p build/macos
+          curl -fsSL --retry 3 -o "build/macos/$asset" "$url"
+          echo "${PBS_SHA256}  build/macos/$asset" | shasum -a 256 -c -
+
+      - name: Create build virtualenv with dbus-python
+        # collect.py runs from a venv matching the extension ABI
+        # (Homebrew's pygobject3/py3cairo are built for python@3.14).
+        run: |
+          PREFIX=$(brew --prefix)
+          "$PREFIX/opt/python@3.14/bin/python3.14" -m venv --system-site-packages .venv
+          PKG_CONFIG_PATH="$PREFIX/lib/pkgconfig:$PREFIX/share/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}" \
+            .venv/bin/python -m pip install --disable-pip-version-check dbus-python
+          .venv/bin/python -c "import gi, cairo, dbus; print('gi:', gi.__file__); print('dbus:', dbus.__file__)"
+
+      - name: Collect Hamster.app bundle
+        run: |
+          .venv/bin/python maintenance/macos-bundle/collect.py \
+            --prefix "$(brew --prefix)" \
+            --python-version "$PYTHON_VERSION" \
+            --app build/macos/Hamster.app
+
+      - name: Sign Hamster.app (ad-hoc, hardened runtime)
+        run: |
+          .venv/bin/python maintenance/macos-bundle/sign.py \
+            --app build/macos/Hamster.app --hardened
+
+      - name: Run unit tests in bundle environment (best effort)
+        # The runner is GUI-less; a test that needs a display may fail here.
+        # The build and DMG are still valid, so do not fail the job.
+        continue-on-error: true
+        run: |
+          RES="$PWD/build/macos/Hamster.app/Contents/Resources"
+          RUNTIME="$RUNNER_TEMP/hamster-tests"
+          rm -rf "$RUNTIME" build/test-schemas
+          mkdir -p "$RUNTIME" build/test-schemas
+          cp data/org.gnome.hamster.gschema.xml build/test-schemas/
+          glib-compile-schemas build/test-schemas
+          sed "s|@RES@|$RES|g" \
+            "$RES/lib/gdk-pixbuf-2.0/loaders.cache.in" > "$RUNTIME/loaders.cache"
+          export GI_TYPELIB_PATH="$RES/girepository-1.0"
+          export GIO_MODULE_DIR="$RES/lib/gio/modules"
+          export GSETTINGS_SCHEMA_DIR="$PWD/build/test-schemas"
+          export XDG_DATA_DIRS="$RES/share"
+          export GTK_EXE_PREFIX="$RES"
+          export GTK_DATA_PREFIX="$RES"
+          export HAMSTER_DATA_DIR="$RES/share"
+          export XDG_RUNTIME_DIR="$RUNTIME"
+          export GDK_PIXBUF_MODULE_FILE="$RUNTIME/loaders.cache"
+          export PATH="$RES/python/bin:$RES/bin:$PATH"
+          export PYTHONDONTWRITEBYTECODE=1
+          unset PYTHONPATH PYTHONHOME
+          "$RES/bin/dbus-daemon" --session --fork --nopidfile --print-pid \
+            --address="unix:path=$RUNTIME/bus" > "$RUNTIME/bus.pid"
+          trap 'kill "$(head -n 1 "$RUNTIME/bus.pid")" 2>/dev/null || true' EXIT
+          export DBUS_SESSION_BUS_ADDRESS="unix:path=$RUNTIME/bus"
+          "$RES/python/bin/python$PYTHON_VERSION" -m unittest -v
+
+      - name: Build DMG
+        run: |
+          .venv/bin/python maintenance/macos-bundle/dmg.py \
+            --app build/macos/Hamster.app \
+            --version "$VERSION"
+
+      - name: Upload DMG and checksum
+        uses: actions/upload-artifact@v7
+        with:
+          name: macos-dmg
+          path: |
+            build/macos/Hamster-${{ steps.version.outputs.version }}-arm64.dmg
+            build/macos/Hamster-${{ steps.version.outputs.version }}-arm64.dmg.sha256
+          if-no-files-found: error
+          overwrite: true
+
+  publish:
+    name: Publish GitHub release
+    needs: bundle
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      VERSION: ${{ needs.bundle.outputs.version }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: macos-dmg
+          path: dist
+
+      - name: Prepare release notes
+        run: |
+          python3 maintenance/release.py notes "$VERSION" > "$RUNNER_TEMP/notes.md"
+          cat > "$RUNNER_TEMP/gatekeeper.md" <<'EOF'
+          ## Installing `Hamster.dmg` (macOS 27+, Apple Silicon)
+
+          1. Open the DMG and drag **Hamster** into **Applications**.
+          2. The app is ad-hoc signed (not notarized), so Gatekeeper blocks the
+             first launch. Open **System Settings → Privacy & Security**, scroll
+             to **Security**, click **Open Anyway** next to Hamster, then
+             confirm. Terminal alternative:
+
+                 xattr -dr com.apple.quarantine /Applications/Hamster.app
+
+          3. Verify the download from the folder containing both files:
+
+                 shasum -a 256 -c Hamster-<version>-arm64.dmg.sha256
+          EOF
+          {
+            cat "$RUNNER_TEMP/notes.md"
+            echo
+            cat "$RUNNER_TEMP/gatekeeper.md"
+          } > "$RUNNER_TEMP/release-body.md"
+
+      - name: Attach DMG to the GitHub release
+        run: |
+          assets=("dist/Hamster-$VERSION-arm64.dmg"
+                  "dist/Hamster-$VERSION-arm64.dmg.sha256")
+          for asset in "${assets[@]}"; do test -f "$asset"; done
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            if ! out=$(gh release create "$TAG" --verify-tag --title "$TAG" \
+                         --notes-file "$RUNNER_TEMP/release-body.md" 2>&1); then
+              # The flatpak release workflow may have created it concurrently.
+              if ! gh release view "$TAG" >/dev/null 2>&1; then
+                printf '%s\n' "$out" >&2
+                exit 1
+              fi
+            fi
+          fi
+          existing=$(gh release view "$TAG" --json assets --jq '.assets[].name')
+          for asset in "${assets[@]}"; do
+            name=$(basename "$asset")
+            if grep -qxF "$name" <<< "$existing"; then
+              gh release upload "$TAG" "$asset" --clobber
+            else
+              gh release upload "$TAG" "$asset"
+            fi
+          done
+          body=$(gh release view "$TAG" --json body --jq .body)
+          if ! grep -qF "Open Anyway" <<< "$body"; then
+            {
+              [ -z "$body" ] || printf '%s\n\n' "$body"
+              cat "$RUNNER_TEMP/gatekeeper.md"
+            } > "$RUNNER_TEMP/body-with-gatekeeper.md"
+            gh release edit "$TAG" \
+              --notes-file "$RUNNER_TEMP/body-with-gatekeeper.md"
+          fi

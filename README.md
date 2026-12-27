@@ -77,6 +77,59 @@ https://snapcraft.io/hamster-snap
 
 The GNOME Shell extension does not work with the snap (upstream extension issue #328).
 
+### macOS (DMG)
+
+Ready-made builds for Apple Silicon (arm64) are attached to
+[GitHub Releases](https://github.com/projecthamster/hamster/releases) as
+`Hamster-<version>-arm64.dmg`. They are self-contained (no MacPorts, Homebrew
+or Xcode needed) and require **macOS 27 or later**; Intel Macs are not
+supported.
+
+1. Download the DMG, double-click it, drag **Hamster.app** to **Applications**,
+   then eject the disk image.
+2. **First launch (one-time approval):** these builds are ad-hoc signed, not
+   notarized, so macOS blocks the first open. Double-click **Hamster.app**,
+   click **Done** when macOS blocks it, then open **System Settings → Privacy
+   & Security**, scroll to the **Security** section, click **Open Anyway** next
+   to Hamster, authenticate, and confirm **Open**. After that, normal
+   double-click works. (macOS 15+ removed the old right-click → Open bypass.)
+
+   Terminal alternative:
+   ```bash
+   xattr -dr com.apple.quarantine /Applications/Hamster.app
+   ```
+
+   Locally built DMGs carry no quarantine flag and open directly; the approval
+   flow only applies to downloaded copies.
+
+**Command line:** the app bundle doubles as the CLI. To get a `hamster`
+command, symlink the launcher into a directory on your `PATH`:
+
+```bash
+mkdir -p ~/.local/bin
+ln -s ~/Applications/Hamster.app/Contents/MacOS/Hamster ~/.local/bin/hamster
+```
+
+No admin rights are required; `/usr/local/bin` with `sudo` works too (adjust
+the app path if it is not in `~/Applications`). The GUI and CLI share the same
+private bus and data.
+
+Hamster uses the same data locations as a source install:
+`~/.local/share/hamster/hamster.db` (database), `~/.config/dconf/user`
+(settings), and `~/Library/Caches/org.gnome.Hamster/run` (runtime). To
+uninstall, quit Hamster, drag the app to the Trash, and optionally remove
+those directories.
+
+*Limitation:* very long `$HOME` paths (more than ~60 characters) can exceed
+the 104-byte unix socket limit for the app's private bus; normal
+`/Users/<name>` homes are fine.
+
+See [docs/macos.md](docs/macos.md) for building from source with
+MacPorts/Homebrew, [docs/macos-dmg-release.md](docs/macos-dmg-release.md) for
+the packaging plan, and the
+[Releases page](https://github.com/projecthamster/hamster/releases) for
+updated release notes.
+
 ### Install from sources
 
 #### Dependencies
