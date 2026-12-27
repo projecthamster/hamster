@@ -449,7 +449,9 @@ if not hasattr(locale, "bindtextdomain"):
 def run(cmd, **kwargs):
     """Run a command, printing it on failure."""
     try:
-        return subprocess.run(cmd, check=True, text=True,
+        # errors="replace": `file -b` on some .mo catalogs (e.g. bn_IN,
+        # dz) echoes a truncated UTF-8 header string; never crash on that.
+        return subprocess.run(cmd, check=True, text=True, errors="replace",
                               capture_output=True, **kwargs)
     except subprocess.CalledProcessError as exc:
         sys.stderr.write("command failed: {}\n".format(" ".join(map(str, cmd))))
@@ -1122,6 +1124,31 @@ class Collector:
         if not (data_dir / "hamster.db").exists():
             self.warnings.append("share/hamster/hamster.db missing after waf install")
 
+    def install_gtk_locale(self):
+        """Copy GTK's own (gtk40) catalogs for stock widget strings.
+
+        hamster's .mo files do not cover GTK's built-in strings (file chooser
+        buttons etc.), which live in the gtk40 domain.  GTK binds that domain
+        to its compile-time locale dir at Gtk.init; i18n.setup_gtk_locale()
+        rebinds it to the bundle's locale dir at startup.
+        """
+        src_root = self.prefix / "share" / "locale"
+        dest_root = self.resources / "share" / "locale"
+        count = 0
+        total = 0
+        for mo in sorted(src_root.glob("*/LC_MESSAGES/gtk40.mo")):
+            lang = mo.parent.parent.name
+            dest = dest_root / lang / "LC_MESSAGES" / "gtk40.mo"
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(mo, dest)
+            count += 1
+            total += mo.stat().st_size
+        print("gtk40 locale catalogs: {} files, {:.2f} MB".format(
+            count, total / 1e6))
+        if count == 0:
+            self.warnings.append(
+                "gtk40.mo locale catalogs not found in {}".format(src_root))
+
     def write_icon(self):
         """Build Resources/Hamster.icns from the scalable app icon."""
         svg = self.repo / "data" / "art" / "scalable" / "org.gnome.Hamster.GUI.svg"
@@ -1284,6 +1311,7 @@ class Collector:
         self.write_pixbuf_cache()
         self.install_dbus_files()
         self.verify_locale_and_data()
+        self.install_gtk_locale()
         self.write_icon()
         self.write_plist_and_launcher()
         if self.prune_enabled:
