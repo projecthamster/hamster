@@ -29,6 +29,12 @@ import re
 import gi
 gi.require_version('Gdk', '4.0')  # noqa: E402
 gi.require_version('Gtk', '4.0')  # noqa: E402
+# Importing Gtk otherwise auto-calls Gtk.init() (PyGObject legacy_autoinit),
+# which on macOS opens the Quartz display and turns even a plain CLI call
+# like `hamster list` into a foreground app that flashes a Dock icon.  Leave
+# initialization to GtkApplication (register/run) so only GUI commands do it.
+if hasattr(gi, "disable_legacy_autoinit"):
+    gi.disable_legacy_autoinit()
 from gi.repository import GLib as glib
 from gi.repository import Gdk as gdk
 from gi.repository import Gtk as gtk
