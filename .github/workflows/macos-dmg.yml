@@ -5,6 +5,12 @@ name: macOS DMG
 on:
   push:
     tags: ['v*']
+  # macOS runners are scarce; PR validation runs only when the pipeline
+  # itself changes. Release tags and manual dispatch are unchanged.
+  pull_request:
+    paths:
+      - '.github/workflows/macos-dmg.yml'
+      - 'maintenance/macos-bundle/**'
   workflow_dispatch:
     inputs:
       version:
@@ -16,7 +22,7 @@ permissions:
   contents: read
 concurrency:
   group: macos-dmg-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'workflow_dispatch' }}
+  cancel-in-progress: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request' }}
 defaults:
   run:
     shell: bash
