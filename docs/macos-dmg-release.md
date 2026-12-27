@@ -16,8 +16,12 @@ Ship a self-contained `Hamster.app` inside `Hamster-<version>-arm64.dmg`:
 - **Zero external dependencies** on the target machine: no MacPorts,
   Homebrew, Xcode, or system D-Bus. Everything (Python, GTK4 Quartz stack,
   D-Bus, dconf, icons, schemas, translations) lives inside the bundle.
-- Drag-to-Applications install, Gatekeeper-clean: Developer ID signing +
-  notarization (ad-hoc signing as a fallback for unsigned local builds).
+- Drag-to-Applications install. **v1 ships ad-hoc signed** (maintainer
+  decision 2026-12-27): no project-owned Developer ID membership exists,
+  and personal credentials will not be placed in CI. Gatekeeper therefore
+  requires a one-time right-click → Open (documented for users). Developer
+  ID signing + notarization remain the target state once the project has
+  its own membership; the pipeline keeps them as optional stages.
 - Same data locations as the source guide for v1
   (`~/.local/share/hamster/hamster.db`, dconf settings), so DMG and
   source installs share data. Native `~/Library` paths are a later option.
@@ -169,11 +173,13 @@ the flatpak recipe pattern. Stages:
    `--options runtime` with entitlements
    `com.apple.security.cs.allow-unsigned-executable-memory` (libffi
    closures) and `com.apple.security.cs.disable-library-validation`
-   (bundled third-party libs). Ad-hoc (`-s -`) for local builds.
+   (bundled third-party libs). v1 uses ad-hoc (`-s -`) throughout;
+   Developer ID is a drop-in replacement for `-s -` when available.
 7. **DMG**: `hdiutil create -format UDZO` with an `/Applications` symlink
    (create-dmg for background/layout polish); sign the DMG.
-8. **Notarize + staple**: `xcrun notarytool submit --wait`, then
-   `xcrun stapler staple` on both app and DMG.
+8. **Notarize + staple (deferred — requires Developer ID)**:
+   `xcrun notarytool submit --wait`, then `xcrun stapler staple` on both
+   app and DMG. Skipped in v1 (ad-hoc); no credentials needed.
 9. **Verify** (§8), checksums, release notes via
    `python3 maintenance/release.py notes <version>`.
 
@@ -191,16 +197,21 @@ the same version. Tag `v<version>` triggers the release workflow.
   `adwaita-icon-theme`) — faster than MacPorts in CI; the collection
   script takes the prefix as a parameter so MacPorts (local) and brew (CI)
   share one code path.
-- Secrets: Developer ID p12 (base64) + password, App Store Connect API
-  key for notarytool.
-- Workflow: on `v*` tag → build → sign → notarize → staple → attach DMG
-  + sha256 to the GitHub Release (notes from `release.py`).
+- **No secrets**: v1 CI builds and ad-hoc-signs without any credentials
+  (maintainer decision). Notarization stays out of CI until the project
+  owns a Developer ID membership.
+- Workflow: on `v*` tag → build → ad-hoc sign → DMG → attach DMG +
+  sha256 to the GitHub Release (notes from `release.py`), with the
+  Gatekeeper right-click → Open note in the release body.
 
 ## 8. Verification (definition of done)
 
 - `otool -L` audit: **zero** references to `/opt/local`, `/usr/local`
   or Cellar paths in any bundled Mach-O.
-- `spctl -a -vv Hamster.app` passes; `stapler validate` passes.
+- `codesign --verify --deep --strict` passes after launch. v1 (ad-hoc):
+  `spctl -a -vv` rejects as expected — verify the one-time right-click →
+  Open override works on a quarantined copy. (Notarized target state:
+  `spctl` passes, `stapler validate` passes.)
 - Clean-room test: macOS 27 VM (or fresh user account) **without**
   MacPorts/Homebrew — mount DMG, drag to Applications, launch:
   overview renders, add/stop/list work, preferences persist across
@@ -215,7 +226,7 @@ the same version. Tag `v<version>` triggers the release workflow.
 |---|---|---|
 | M0 spikes | dylib relocation + extensions in a scratch .app; private bus lifecycle/single-instance; register_session behavior; libffi entitlements under notarization | 2–4 days |
 | M1 local bundle | full pipeline stages 0–5 + ad-hoc signing; clean-room smoke test | 3–5 days |
-| M2 distribution | Developer ID signing, notarization, DMG polish (§6.6–8) | 2–3 days |
+| M2 distribution | ad-hoc signed DMG, Gatekeeper user instructions, quarantine-override test (§6.6–8; notarization deferred) | 1–2 days |
 | M3 automation | justfile recipes, CI workflow, tag-triggered releases | 2–3 days |
 | M4 docs | README "macOS (DMG)" install section, macos.md cross-links, release notes | 1 day |
 
@@ -234,11 +245,13 @@ the same version. Tag `v<version>` triggers the release workflow.
 - **CI runner drift**: `xcode-27` label is new; pin image versions and
   cache the brew setup.
 
-## 11. Decisions needed
+## 11. Decisions (resolved 2026-12-27)
 
-1. **Apple Developer account** (Developer ID + notarization)? Without it,
-   v1 ships ad-hoc signed; users must right-click → Open once. Everything
-   else in the plan is unchanged.
-2. **Python 3.12** for the bundle (matches the verified stack) — confirm.
-3. Data locations stay XDG for v1 (shared with source installs); native
-   `~/Library/Application Support` migration is a follow-up source change.
+1. **Signing: ad-hoc for v1.** No project-owned Apple Developer membership
+   exists (the maintainer is not Account Holder of the cadastre team and
+   will not lend personal credentials to CI). Users right-click → Open
+   once. Developer ID + notarization become possible when the project
+   owns a membership; CI stays credential-free until then.
+2. **Python 3.12** for the bundle (matches the verified stack) — confirmed.
+3. **XDG data locations for v1** (shared with source installs) — confirmed;
+   native `~/Library/Application Support` migration is a follow-up.
