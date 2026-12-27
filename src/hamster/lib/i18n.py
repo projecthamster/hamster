@@ -15,11 +15,18 @@ def setup_i18n():
     # and there does not seem to be any way to run straight from sources
     if hamster.installed:
         from hamster import defs  # only available when running installed
-        locale_dir = os.path.realpath(os.path.join(defs.DATA_DIR, "locale"))
+        # HAMSTER_DATA_DIR lets a relocatable bundle override the
+        # install-time path baked into defs.DATA_DIR.
+        data_dir = os.environ.get("HAMSTER_DATA_DIR") or defs.DATA_DIR
+        locale_dir = os.path.realpath(os.path.join(data_dir, "locale"))
 
         for module in (locale,gettext):
-            module.bindtextdomain('hamster', locale_dir)
-            module.textdomain('hamster')
+            # python-build-standalone CPython is built without gettext in
+            # _locale, so locale has no bindtextdomain/textdomain there.
+            if hasattr(module, 'bindtextdomain'):
+                module.bindtextdomain('hamster', locale_dir)
+            if hasattr(module, 'textdomain'):
+                module.textdomain('hamster')
 
         gettext.install("hamster", locale_dir)
 

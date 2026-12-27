@@ -109,7 +109,10 @@ class RuntimeStore(Singleton):
         self.version = hamster.__version__
         if hamster.installed:
             from hamster import defs  # only available when running installed
-            self.data_dir = os.path.join(defs.DATA_DIR, "hamster")
+            # HAMSTER_DATA_DIR lets a relocatable bundle override the
+            # install-time path baked into defs.DATA_DIR.
+            data_dir = os.environ.get("HAMSTER_DATA_DIR") or defs.DATA_DIR
+            self.data_dir = os.path.join(data_dir, "hamster")
         else:
             # running from sources
             module_dir = os.path.dirname(os.path.realpath(__file__))
