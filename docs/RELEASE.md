@@ -68,8 +68,8 @@ appstreamcli validate data/org.gnome.Hamster.metainfo.xml.in
 ```
 
 This validates the template file (the command used in commit `d5d575a7`). On
-the current tree it exits 0 with informational notices
-(`content-rating-missing`, `developer-info-missing`).
+the current tree it exits 0 with the optional informational notice
+(`developer-info-missing`).
 
 ### Flatpak build and bundle
 
@@ -87,8 +87,9 @@ flatpak --user -y install "dist/Hamster-$VERSION.flatpak"
 Local install variant from `README.md`:
 
 ```bash
-flatpak-builder --force-clean --user --install \
-    build/flatpak data/org.gnome.Hamster.flatpak.yml
+flatpak remote-add --user --if-not-exists --from flathub https://flathub.org/repo/flathub.flatpakrepo
+flatpak-builder --force-clean --user --install-deps-from=flathub --assumeyes --install \
+    build/flatpak/app data/org.gnome.Hamster.flatpak.yml
 ```
 
 The manifest is `data/org.gnome.Hamster.flatpak.yml` (runtime
@@ -260,17 +261,22 @@ the PR starts it.
   `appname = 'hamster'`. No documented `msgmerge`/`intltool-update` release
   step exists; see TODO #741 ("update/refactor translations and i18n"). Open
   question: whether and how to refresh `.po` files before a release.
-- **Flatpak improvements (#743) and generated NEWS (#607)**: #744 now
-  automates the Flatpak build/validation, the GitHub release with the NEWS
-  section, and the post-release reset PR (the canonical reset pattern is
-  `## Unreleased changes` plus `VERSION` = `unreleased`, enforced by
+- **Flatpak improvements (#743), deferred app ID alignment (#725), and
+  generated NEWS (#607)**: #744 now automates the Flatpak
+  build/validation, the GitHub release with the NEWS section, and the
+  post-release reset PR (the canonical reset pattern is `## Unreleased
+  changes` plus `VERSION` = `unreleased`, enforced by
   `maintenance/release.py`; the repository's branch for releases and resets
-  is `master`, and signed annotated tags are required). Still open:
-  #743 (aligning the manifest with Flathub, app IDs #725) and #607
-  (automating NEWS generation). The Flatpak manifest hardcodes runtime
-  `org.gnome.Platform//51`, and `data/org.gnome.Hamster.metainfo.xml.in`
-  uses a fake release date `1980-01-01` (the comment says Flatpak ignores
-  the entry otherwise).
+  is `master`, and signed annotated tags are required). #743's manifest
+  alignment, AppStream metadata and README documentation are addressed.
+  #725 (app ID mismatch) is deferred: Flathub rejects app-ID renames that do
+  not change the domain portion, so the Flatpak ID remains
+  `org.gnome.Hamster` and the manifest mirrors Flathub's
+  `rename-desktop-file`/`rename-icon` and `DBusActivatable` workaround.
+  #607 (automating NEWS generation) is still open. The Flatpak manifest
+  hardcodes runtime `org.gnome.Platform//51`, and
+  `data/org.gnome.Hamster.metainfo.xml.in` uses a fake release date
+  `1980-01-01` (the comment says Flatpak ignores the entry otherwise).
 - **Dispatching the release workflow**: the workflow's "Run workflow"
   button in the Actions UI is available because the workflow file is on
   the default branch (`master`). Dispatch from the CLI

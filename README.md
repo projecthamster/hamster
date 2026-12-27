@@ -153,13 +153,19 @@ terminal.
 ##### Flatpak
 
 Alternatively, you can also build a sandboxed
-[flatpak](https://www.flatpak.org/) yourself. You might need to install the
-GNOME SDK beforehand (an error will notify you about it, if needed). Execute:
+[flatpak](https://www.flatpak.org/) yourself. Add the Flathub remote if needed
+and let `flatpak-builder` install the matching GNOME runtime and SDK
+automatically:
 
 ```bash
-flatpak-builder --force-clean --user --install \
+flatpak remote-add --user --if-not-exists --from flathub https://flathub.org/repo/flathub.flatpakrepo
+flatpak-builder --force-clean --user --install-deps-from=flathub --assumeyes --install \
     build/flatpak/app data/org.gnome.Hamster.flatpak.yml
 ```
+
+`--install-deps-from=flathub` installs the GNOME runtime and SDK matching the
+manifest, so they do not have to be installed or pinned beforehand and unused
+dependencies can be removed later.
 
 For a local development build, install `flatpak`, `flatpak-builder`, and
 [just](https://just.systems/), then run `just flatpak-build` (or

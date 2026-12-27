@@ -4,6 +4,9 @@ runtime: org.gnome.Platform
 runtime-version: '51'
 sdk: org.gnome.Sdk
 command: hamster
+rename-desktop-file: org.gnome.Hamster.GUI.desktop
+rename-icon: org.gnome.Hamster.GUI
+copy-icon: true
 modules:
 - name: intltool
   sources:
@@ -28,6 +31,8 @@ modules:
   - "./waf configure --prefix=${FLATPAK_DEST}"
   - "./waf build"
   - "./waf install"
+  post-install:
+  - "desktop-file-edit --remove-key=DBusActivatable ${FLATPAK_DEST}/share/applications/org.gnome.Hamster.GUI.desktop"
   sources:
   - type: dir
     path: ".."
@@ -38,3 +43,5 @@ finish-args:
 - "--own-name=org.gnome.Hamster"
 - "--own-name=org.gnome.Hamster.GUI"
 - "--own-name=org.gnome.Hamster.WindowServer"
+- "--share=ipc"
+- "--device=dri"

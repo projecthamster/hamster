@@ -64,6 +64,13 @@ Highlights:
   scrolling (PR 702).
 * Allow dragging on the day timeline in the add/edit activity window to
   select a time interval and fill the start and end time fields (issue 313).
+* Improve the Flatpak packaging and documentation: the upstream manifest
+  mirrors Flathub's desktop/icon rename and D-Bus activation workaround,
+  AppStream metadata now provides the D-Bus services and Python module and
+  includes a content rating, and the README documents
+  `--install-deps-from=flathub` for local Flatpak builds (issue 743). The
+  Flatpak app ID remains `org.gnome.Hamster`; app-ID alignment (issue 725)
+  is deferred under Flathub's rename policy.
 * Document the release process in docs/RELEASE.md (issue 608).
 * Automate publishing releases and the post-release reset, update CI
   action versions, install Flatpak runtime dependencies from Flathub in
