@@ -30,3 +30,5 @@ build
 *.deb
 .flatpak-builder/
 data/gschemas.compiled
+.venv
+.DS_Store
