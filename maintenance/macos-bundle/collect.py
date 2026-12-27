@@ -404,6 +404,48 @@ fi
 """
 
 
+# Written to the bundled site-packages before signing (it is a sealed bundle
+# resource).  python-build-standalone CPython lacks gettext in _locale, so
+# locale.bindtextdomain/textdomain are absent and i18n.py's hasattr guards
+# skip setting the C-level text domain that glib/GtkBuilder uses to translate
+# translatable .ui strings (Python-level gettext still works).  When those
+# symbols are missing and HAMSTER_DATA_DIR is set, load the bundled libintl
+# via ctypes and bind the 'hamster' domain to the bundle's locale directory.
+# Failures are swallowed so startup can never be broken by this shim.
+SITECUSTOMIZE = r'''"""Bundle-only C text-domain shim for GtkBuilder translations.
+
+The bundled python-build-standalone CPython is built without gettext in
+_locale, so locale.bindtextdomain/textdomain are absent and
+hamster.lib.i18n's hasattr guards skip setting the C-level text domain.
+Python-level gettext (_()) still translates from the bundled .mo files, but
+GtkBuilder translates translatable .ui strings through glib/gettext, which
+uses the C text domain; without this shim those strings stay English.
+"""
+import locale
+import os
+
+if not hasattr(locale, "bindtextdomain"):
+    _data_dir = os.environ.get("HAMSTER_DATA_DIR")
+    if _data_dir:
+        try:
+            import ctypes
+            from pathlib import Path
+
+            # site-packages -> pythonX.Y -> lib -> python -> Resources
+            _resources = Path(__file__).resolve().parents[4]
+            _libs = sorted((_resources / "lib").glob("libintl*.dylib"))
+            if _libs:
+                _intl = ctypes.CDLL(str(_libs[0]))
+                _locale_dir = os.fsencode(os.path.realpath(
+                    os.path.join(_data_dir, "locale")))
+                _intl.bindtextdomain(b"hamster", _locale_dir)
+                _intl.bind_textdomain_codeset(b"hamster", b"UTF-8")
+                _intl.textdomain(b"hamster")
+        except Exception:
+            pass
+'''
+
+
 def run(cmd, **kwargs):
     """Run a command, printing it on failure."""
     try:
@@ -716,6 +758,11 @@ class Collector:
             dest = self.sitepackages / so.name
             ext_dests.append((so, dest))
             self.add_entry(so, dest, "extension")
+
+    def write_sitecustomize(self):
+        """Stage the C text-domain shim into bundled site-packages."""
+        self.sitepackages.mkdir(parents=True, exist_ok=True)
+        (self.sitepackages / "sitecustomize.py").write_text(SITECUSTOMIZE)
 
     # ---- native seeds ---------------------------------------------------
 
@@ -1228,6 +1275,7 @@ class Collector:
         self.install_python()
         self.stage_hamster()           # creates Resources tree + python package
         self.collect_python_packages()  # gi/cairo/dbus pure python + .so seeds
+        self.write_sitecustomize()      # C text domain for GtkBuilder .ui strings
         self.collect_native()           # dylib seeds, loaders, exes, gio module
         self.rewrite_all()              # install_name_tool + ad-hoc signing
         self.install_typelibs()
