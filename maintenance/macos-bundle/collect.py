@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Collect runtime dependencies for a self-contained Hamster.app (macOS).
 
-Spike implementation for milestone M0 of docs/macos-dmg-release.md.  Given a
-package-manager prefix (MacPorts ``/opt/local`` locally, Homebrew in CI) and an
-application bundle path, this script:
+Milestone M1 of docs/macos-dmg-release.md.  Given a package-manager prefix
+(MacPorts ``/opt/local`` locally, Homebrew in CI) and an application bundle
+path, this script:
 
   * extracts a relocatable CPython (python-build-standalone) into
     ``Contents/Resources/python``;
@@ -13,15 +13,22 @@ application bundle path, this script:
     and rewrites install names/ids to bundle-relative ``@loader_path/...``
     paths;
   * copies the pure-Python parts of ``gi``, ``cairo`` and ``dbus`` into the
-    bundled Python's site-packages;
+    bundled Python's site-packages, and prunes provably unused stdlib parts
+    (Tk/Tcl, pip/ensurepip; linked X11/ICU stay);
   * stages the hamster package with a waf install into ``Contents/Resources``
-    (``DATA_DIR`` is baked to the absolute bundle Resources path for now;
-    the HAMSTER_DATA_DIR override is M1 work);
-  * copies typelibs, compiled GSettings schemas, icon themes, pixbuf loaders
-    (and regenerates loaders.cache), the GIO dconf module, D-Bus service
-    files and a private-bus session.conf;
-  * writes Info.plist and a shell launcher that sets the environment, manages
-    the private session bus and starts the GUI.
+    (``defs.DATA_DIR`` is overridden at runtime via ``HAMSTER_DATA_DIR``);
+  * recompiles the typelib closure from GIR with ``@loader_path`` shared
+    library paths; compiles GSettings schemas; copies Adwaita + hicolor
+    icons, locale ``.mo``, ``.ui``/DB template/report template/art; bundles
+    the pixbuf loaders, the GIO dconf module, ``dbus-daemon``,
+    ``dbus-send`` and ``dconf-service``;
+  * writes *templates* (``@RES@``/``@RUNTIME@`` placeholders) for the private
+    bus session.conf, the D-Bus service files and ``loaders.cache`` so the
+    signed bundle stays immutable and relocatable; the launcher renders them
+    under ``$XDG_RUNTIME_DIR`` at every start;
+  * writes Info.plist, the app icon and a shell launcher that sets the
+    environment (including ``HAMSTER_DATA_DIR``), manages the private session
+    bus and runs the GUI.
 
 Signing is done separately by ``sign.py``; this script applies a plain ad-hoc
 signature to every Mach-O it rewrites because arm64 dyld requires one, and
@@ -31,7 +38,7 @@ Usage (run with the project venv interpreter, which can import gi/cairo/dbus):
 
     .venv/bin/python maintenance/macos-bundle/collect.py \
         --prefix /opt/local \
-        --app build/macos/spikes/Hamster.app \
+        --app build/macos/Hamster.app \
         --python-archive build/macos/cpython-3.12.16+20261215-aarch64-apple-darwin-install_only.tar.gz
 """
 
@@ -132,12 +139,14 @@ INFO_PLIST = """<?xml version="1.0" encoding="UTF-8"?>
     <key>CFBundleDevelopmentRegion</key><string>en</string>
     <key>CFBundleDisplayName</key><string>Hamster</string>
     <key>CFBundleExecutable</key><string>Hamster</string>
+    <key>CFBundleIconFile</key><string>Hamster</string>
     <key>CFBundleIdentifier</key><string>org.gnome.Hamster</string>
     <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
     <key>CFBundleName</key><string>Hamster</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleShortVersionString</key><string>{version}</string>
     <key>CFBundleVersion</key><string>{version}</string>
+    <key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
     <key>LSMinimumSystemVersion</key><string>27.0</string>
     <key>NSHighResolutionCapable</key><true/>
     <key>NSPrincipalClass</key><string>NSApplication</string>
@@ -146,34 +155,92 @@ INFO_PLIST = """<?xml version="1.0" encoding="UTF-8"?>
 """
 
 LAUNCHER = r"""#!/bin/sh
-# Hamster.app launcher (M0 spike): sets the bundle environment, starts or
-# reuses the private D-Bus session bus and runs the bundled hamster CLI.
+# Hamster.app launcher: resolves the bundle relative to itself, renders the
+# runtime configuration under $XDG_RUNTIME_DIR (the signed bundle is never
+# modified), starts or reuses the private D-Bus session bus and runs the
+# bundled hamster CLI.
 set -u
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 CONTENTS=$(cd "$HERE/.." && pwd)
 RES="$CONTENTS/Resources"
+RUNTIME="$HOME/Library/Caches/org.gnome.Hamster/run"
 
 export GI_TYPELIB_PATH="$RES/girepository-1.0"
 export GIO_MODULE_DIR="$RES/lib/gio/modules"
-export GDK_PIXBUF_MODULE_FILE="$RES/lib/gdk-pixbuf-2.0/loaders.cache"
 export GSETTINGS_SCHEMA_DIR="$RES/share/glib-2.0/schemas"
 export XDG_DATA_DIRS="$RES/share"
 export GTK_EXE_PREFIX="$RES"
 export GTK_DATA_PREFIX="$RES"
-export XDG_RUNTIME_DIR="$HOME/Library/Caches/org.gnome.Hamster/run"
-export PATH="$RES/bin:$RES/python/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+export HAMSTER_DATA_DIR="$RES/share"
+export XDG_RUNTIME_DIR="$RUNTIME"
+export PATH="$RES/python/bin:$RES/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 export PYTHONNOUSERSITE=1
 # Never let Python write __pycache__ inside the signed bundle: new files
 # invalidate the code signature ("a sealed resource is missing or invalid").
 export PYTHONDONTWRITEBYTECODE=1
 unset PYTHONPATH PYTHONHOME
 
-mkdir -p "$XDG_RUNTIME_DIR"
-chmod 700 "$XDG_RUNTIME_DIR"
+mkdir -p "$RUNTIME/bin" "$RUNTIME/dbus-1/services"
+chmod 700 "$RUNTIME"
 
-BUS_SOCKET="$XDG_RUNTIME_DIR/bus"
-BUS_PIDFILE="$XDG_RUNTIME_DIR/bus.pid"
+# --- runtime-only configuration (signed bundle stays immutable) -----------
+
+quote_sq() {
+    printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"
+}
+
+write_wrapper() {
+    _dest=$1
+    shift
+    _tmp="$_dest.tmp.$$"
+    {
+        printf '#!/bin/sh\nexec'
+        for _arg in "$@"; do
+            printf ' %s' "$_arg"
+        done
+        printf ' "$@"\n'
+    } > "$_tmp"
+    chmod 755 "$_tmp"
+    mv -f "$_tmp" "$_dest"
+}
+
+PYTHON_Q=$(quote_sq "$RES/python/bin/python3.12")
+write_wrapper "$RUNTIME/bin/hamster" "$PYTHON_Q" "$(quote_sq "$RES/bin/hamster")"
+write_wrapper "$RUNTIME/bin/hamster-service" "$PYTHON_Q" \
+    "$(quote_sq "$RES/libexec/hamster/hamster-service")"
+write_wrapper "$RUNTIME/bin/hamster-windows-service" "$PYTHON_Q" \
+    "$(quote_sq "$RES/libexec/hamster/hamster-windows-service")"
+write_wrapper "$RUNTIME/bin/hamster-gui-service" "$PYTHON_Q" \
+    "$(quote_sq "$RES/bin/hamster")" "'--gapplication-service'"
+write_wrapper "$RUNTIME/bin/dconf-service" "$(quote_sq "$RES/bin/dconf-service")"
+
+render_template() {
+    _src=$1
+    _dst=$2
+    _tmp="$_dst.tmp.$$"
+    : > "$_tmp"
+    while IFS= read -r _line || [ -n "$_line" ]; do
+        _line=${_line//@RES@/$RES}
+        _line=${_line//@RUNTIME@/$RUNTIME}
+        printf '%s\n' "$_line" >> "$_tmp"
+    done < "$_src"
+    mv -f "$_tmp" "$_dst"
+}
+
+render_template "$RES/etc/dbus-1/session.conf.in" "$RUNTIME/dbus-1/session.conf"
+for _svc in "$RES/share/dbus-1/services/"*.service.in; do
+    [ -e "$_svc" ] || continue
+    _base=${_svc##*/}
+    render_template "$_svc" "$RUNTIME/dbus-1/services/${_base%.in}"
+done
+render_template "$RES/lib/gdk-pixbuf-2.0/loaders.cache.in" "$RUNTIME/loaders.cache"
+export GDK_PIXBUF_MODULE_FILE="$RUNTIME/loaders.cache"
+
+# --- private session bus ---------------------------------------------------
+
+BUS_SOCKET="$RUNTIME/bus"
+BUS_PIDFILE="$RUNTIME/bus.pid"
 export DBUS_SESSION_BUS_ADDRESS="unix:path=$BUS_SOCKET"
 
 bus_alive() {
@@ -186,22 +253,22 @@ STARTED_BUS=0
 BUS_PID=""
 
 if bus_alive; then
-    DBUS_LOG="$XDG_RUNTIME_DIR/launcher.log"
-    echo "hamster-launcher: reusing live private bus at $DBUS_SESSION_BUS_ADDRESS" >>"$DBUS_LOG"
+    echo "hamster-launcher: reusing live private bus at $DBUS_SESSION_BUS_ADDRESS" \
+        >>"$RUNTIME/launcher.log"
 else
     # Stale socket or no bus: clean up and start a new private bus.
     rm -f "$BUS_SOCKET" "$BUS_PIDFILE"
-    if ! "$RES/bin/dbus-daemon" --config-file="$RES/etc/dbus-1/session.conf" \
+    if ! "$RES/bin/dbus-daemon" --config-file="$RUNTIME/dbus-1/session.conf" \
             --fork --print-pid \
-            >"$BUS_PIDFILE" 2>"$XDG_RUNTIME_DIR/launcher.log"; then
+            >"$BUS_PIDFILE" 2>"$RUNTIME/launcher.log"; then
         echo "hamster-launcher: failed to start private dbus-daemon" >&2
-        cat "$XDG_RUNTIME_DIR/launcher.log" >&2
+        cat "$RUNTIME/launcher.log" >&2
         exit 1
     fi
     BUS_PID=$(head -n 1 "$BUS_PIDFILE" | tr -dc '0-9')
     STARTED_BUS=1
     echo "hamster-launcher: started private bus pid=$BUS_PID at $DBUS_SESSION_BUS_ADDRESS" \
-        >>"$XDG_RUNTIME_DIR/launcher.log"
+        >>"$RUNTIME/launcher.log"
 fi
 
 cleanup() {
@@ -286,10 +353,11 @@ def ensure_venv_reexec():
 
 
 class Collector:
-    def __init__(self, prefix, app, python_archive, repo, sign=True):
+    def __init__(self, prefix, app, python_archive, repo, sign=True, prune=True):
         self.prefix = Path(prefix).resolve()
         self.prefix_str = str(Path(prefix))
         self.app = Path(app).resolve()
+        self.prune_enabled = prune
         self.contents = self.app / "Contents"
         self.resources = self.contents / "Resources"
         self.libdir = self.resources / "lib"
@@ -470,25 +538,6 @@ class Collector:
             ext_dests.append((so, dest))
             self.add_entry(so, dest, "extension")
 
-    def write_sitecustomize(self):
-        """Shim locale.bindtextdomain/textdomain for python-build-standalone.
-
-        python-build-standalone CPython is built without gettext in _locale,
-        so locale.bindtextdomain/textdomain (present in MacPorts' CPython)
-        do not exist.  hamster/lib/i18n.py calls them unconditionally.
-        M1 should make i18n.py tolerate their absence; for the M0 spike this
-        bundle-local shim avoids touching tracked sources.
-        """
-        (self.sitepackages / "sitecustomize.py").write_text(
-            '"""Hamster.app M0 shim: alias missing locale gettext helpers."""\n'
-            "import gettext\n"
-            "import locale\n"
-            "if not hasattr(locale, 'bindtextdomain'):\n"
-            "    locale.bindtextdomain = gettext.bindtextdomain\n"
-            "if not hasattr(locale, 'textdomain'):\n"
-            "    locale.textdomain = gettext.textdomain\n"
-        )
-
     # ---- native seeds ---------------------------------------------------
 
     def collect_native(self):
@@ -584,12 +633,19 @@ class Collector:
             raise RuntimeError("waf staging install did not produce defs.py")
         if not (self.sitepackages / "hamster" / "defs.py").exists():
             raise RuntimeError("waf staging install did not install hamster/defs.py")
+        # waf's py feature byte-compiles during install; those .pyc files
+        # embed build paths and are not part of the signed bundle contract.
+        for cache in list(self.sitepackages.glob("**/__pycache__")):
+            shutil.rmtree(cache)
         m = re.search(r'VERSION\s*=\s*"([^"]+)"', defs.read_text())
         self.version = m.group(1) if m else "0.0"
 
-        # Point installed Python entry scripts at the bundled interpreter so
-        # D-Bus activation does not depend on PATH.  (Relocatable wrappers are
-        # M1 work; absolute shebangs are fine for this fixed-path spike.)
+        # Make the installed Python entry scripts relocatable: the bundled
+        # interpreter directory is first on PATH in the launcher and in
+        # D-Bus activated services, so an env shebang resolves to the bundle
+        # (a hard-coded bundle path would still point at the old location
+        # once Hamster.app is moved).  D-Bus service files use runtime
+        # wrappers that invoke the bundled interpreter explicitly.
         for script in (self.resources / "bin" / "hamster",
                        self.resources / "libexec" / "hamster" / "hamster-service",
                        self.resources / "libexec" / "hamster" / "hamster-windows-service"):
@@ -597,9 +653,16 @@ class Collector:
                 self.warnings.append("expected installed script missing: {}".format(script))
                 continue
             lines = script.read_text().splitlines(keepends=True)
-            lines[0] = "#!{}/python/bin/python3.12\n".format(self.resources)
+            lines[0] = "#!/usr/bin/env python3.12\n"
             script.write_text("".join(lines))
             os.chmod(script, 0o755)
+
+        # The .desktop file is not used by the bundle at runtime; strip the
+        # build-time absolute Resources path so it is a relocatable template.
+        desktop = self.resources / "share" / "applications" / "org.gnome.Hamster.GUI.desktop"
+        if desktop.exists():
+            desktop.write_text(desktop.read_text().replace(
+                str(self.resources), "@RES@"))
 
     @property
     def python_exec(self):
@@ -702,49 +765,49 @@ class Collector:
             return
         out = run([str(self.prefix / "bin" / "gdk-pixbuf-query-loaders")]
                   + [str(p) for p in loaders]).stdout
-        cache = self.resources / "lib" / "gdk-pixbuf-2.0" / "loaders.cache"
-        cache.write_text(out)
+        # Ship a template: the launcher renders the cache into
+        # $XDG_RUNTIME_DIR with the actual bundle location each start, so
+        # no build-time absolute path matters once the app is moved.
+        prefix = str(self.resources)
+        template = out.replace(prefix, "@RES@")
+        if prefix in template:
+            raise RuntimeError("loaders.cache template still contains bundle path")
+        cache_dir = self.resources / "lib" / "gdk-pixbuf-2.0"
+        (cache_dir / "loaders.cache.in").write_text(template)
+        (cache_dir / "loaders.cache").unlink(missing_ok=True)
 
     def install_dbus_files(self):
-        # dconf service file (waf install provides the Hamster ones)
+        # Session-bus configuration and service files are shipped as
+        # templates (placeholders @RUNTIME@).  The launcher renders them
+        # into $XDG_RUNTIME_DIR at every start, with Exec= pointing at
+        # runtime wrappers that invoke the bundled interpreter explicitly.
+        # That keeps the signed bundle immutable and relocatable: no
+        # build-time absolute path is used by dbus-daemon.
         services = self.resources / "share" / "dbus-1" / "services"
+        if services.exists():
+            for stale in services.iterdir():
+                if stale.is_file():
+                    stale.unlink()
         services.mkdir(parents=True, exist_ok=True)
-        dconf_service = self.prefix / "share" / "dbus-1" / "services" / "ca.desrt.dconf.service"
-        if dconf_service.exists():
-            text = dconf_service.read_text()
-            text = re.sub(r"(?m)^Exec=.*$",
-                          "Exec={}/bin/dconf-service".format(self.resources),
-                          text)
-            (services / "ca.desrt.dconf.service").write_text(text)
-        else:
-            (services / "ca.desrt.dconf.service").write_text(
-                "[D-BUS Service]\nName=ca.desrt.dconf\n"
-                "Exec={}/bin/dconf-service\n".format(self.resources))
-
-        # verify hamster service files exist and reference the bundle
-        expected = {
-            "org.gnome.Hamster.service":
-                "{}/libexec/hamster/hamster-service".format(self.resources),
-            "org.gnome.Hamster.WindowServer.service":
-                "{}/libexec/hamster/hamster-windows-service".format(self.resources),
-            "org.gnome.Hamster.GUI.service":
-                "{}/bin/hamster --gapplication-service".format(self.resources),
+        # service file base name -> (D-Bus name, wrapper in $RUNTIME/bin)
+        service_templates = {
+            "org.gnome.Hamster": ("org.gnome.Hamster", "hamster-service"),
+            "org.gnome.Hamster.GUI": ("org.gnome.Hamster.GUI", "hamster-gui-service"),
+            "org.gnome.Hamster.WindowServer": (
+                "org.gnome.Hamster.WindowServer", "hamster-windows-service"),
+            "ca.desrt.dconf": ("ca.desrt.dconf", "dconf-service"),
         }
-        for name, exec_path in expected.items():
-            path = services / name
-            if not path.exists():
-                path.write_text("[D-BUS Service]\nName={}\nExec={}\n".format(
-                    name[:-len(".service")], exec_path))
-            else:
-                text = path.read_text()
-                if exec_path not in text:
-                    self.warnings.append(
-                        "service file {} Exec differs from expected: {}".format(
-                            name, text.strip()))
+        for filename, (name, wrapper) in service_templates.items():
+            (services / (filename + ".service.in")).write_text(
+                "[D-BUS Service]\n"
+                "Name={name}\n"
+                "Exec=\"@RUNTIME@/bin/{wrapper}\"\n".format(
+                    name=name, wrapper=wrapper))
 
         etc_dbus = self.resources / "etc" / "dbus-1"
         etc_dbus.mkdir(parents=True, exist_ok=True)
-        (etc_dbus / "session.conf").write_text(
+        (etc_dbus / "session.conf").unlink(missing_ok=True)
+        (etc_dbus / "session.conf.in").write_text(
             '<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN"\n'
             ' "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">\n'
             "<busconfig>\n"
@@ -753,13 +816,13 @@ class Collector:
             "  <auth>EXTERNAL</auth>\n"
             "  <!-- fixed socket at $XDG_RUNTIME_DIR/bus (plain unix, no launchd) -->\n"
             "  <listen>unix:runtime=yes</listen>\n"
-            "  <servicedir>{res}/share/dbus-1/services</servicedir>\n"
+            "  <servicedir>@RUNTIME@/dbus-1/services</servicedir>\n"
             "  <policy context=\"default\">\n"
             "    <allow send_destination=\"*\" eavesdrop=\"true\"/>\n"
             "    <allow eavesdrop=\"true\"/>\n"
             "    <allow own=\"*\"/>\n"
             "  </policy>\n"
-            "</busconfig>\n".format(res=self.resources))
+            "</busconfig>\n")
 
     def verify_locale_and_data(self):
         locale = self.resources / "share" / "locale"
@@ -779,6 +842,36 @@ class Collector:
         if not (data_dir / "hamster.db").exists():
             self.warnings.append("share/hamster/hamster.db missing after waf install")
 
+    def write_icon(self):
+        """Build Resources/Hamster.icns from the scalable app icon."""
+        svg = self.repo / "data" / "art" / "scalable" / "org.gnome.Hamster.GUI.svg"
+        rsvg = shutil.which("rsvg-convert") or str(self.prefix / "bin" / "rsvg-convert")
+        iconutil = shutil.which("iconutil") or "/usr/bin/iconutil"
+        if not svg.exists() or not Path(rsvg).exists() or not Path(iconutil).exists():
+            self.warnings.append(
+                "cannot build Hamster.icns (icon svg, rsvg-convert or iconutil missing)")
+            return
+        with tempfile.TemporaryDirectory() as tmp:
+            iconset = Path(tmp) / "Hamster.iconset"
+            iconset.mkdir()
+            for size in (16, 32, 128, 256, 512):
+                for scale, suffix in ((1, ""), (2, "@2x")):
+                    px = size * scale
+                    out = iconset / "icon_{}x{}{}.png".format(size, size, suffix)
+                    res = subprocess.run(
+                        [str(rsvg), "-w", str(px), "-h", str(px), "-o", str(out), str(svg)],
+                        capture_output=True, text=True)
+                    if res.returncode != 0:
+                        self.warnings.append("rsvg-convert failed for {}px: {}".format(
+                            px, res.stderr.strip()))
+                        return
+            dest = self.resources / "Hamster.icns"
+            res = subprocess.run(
+                [str(iconutil), "-c", "icns", "-o", str(dest), str(iconset)],
+                capture_output=True, text=True)
+            if res.returncode != 0:
+                self.warnings.append("iconutil failed: {}".format(res.stderr.strip()))
+
     def write_plist_and_launcher(self):
         (self.contents / "Info.plist").write_text(
             INFO_PLIST.format(version=getattr(self, "version", "0.0")))
@@ -787,13 +880,114 @@ class Collector:
         launcher.write_text(LAUNCHER)
         os.chmod(launcher, 0o755)
 
+    # ---- pruning --------------------------------------------------------
+
+    def bundle_size(self):
+        total = 0
+        for path in self.contents.rglob("*"):
+            try:
+                if path.is_file() and not path.is_symlink():
+                    total += path.stat().st_size
+            except OSError:
+                pass
+        return total
+
+    def prune(self):
+        """Remove provably unused parts of the bundled CPython runtime.
+
+        Only Tk/Tcl/tkinter/idlelib/turtledemo and pip/ensurepip/setuptools
+        are candidates; linked libraries (X11/xcb, ICU, ...) are never
+        touched.  If any kept Mach-O still references a Tcl/Tk library the
+        whole Tk/Tcl group is kept.
+        """
+        before = self.bundle_size()
+        py = self.pythondir
+        candidates = []
+        for rel in (
+            "lib/python3.12/tkinter",
+            "lib/python3.12/idlelib",
+            "lib/python3.12/turtledemo",
+            "lib/python3.12/ensurepip",
+            "lib/itcl4.3.9",
+            "lib/tcl9",
+            "lib/tcl9.0",
+            "lib/tk9.0",
+            "lib/python3.12/site-packages/pip",
+            "lib/python3.12/site-packages/setuptools",
+            "lib/python3.12/site-packages/pkg_resources",
+            "lib/python3.12/site-packages/_distutils_hack",
+            "lib/python3.12/site-packages/distutils-precedence.pth",
+            "lib/python3.12/lib-dynload/_tkinter.cpython-312-darwin.so",
+        ):
+            p = py / rel
+            if p.exists() or p.is_symlink():
+                candidates.append(p)
+        for pattern in (
+            "lib/libtcl*.dylib",
+            "lib/libtk*.dylib",
+            "lib/python3.12/site-packages/pip-*.dist-info",
+            "lib/python3.12/site-packages/setuptools-*.dist-info",
+            "bin/pip", "bin/pip3", "bin/pip3.12",
+            "bin/idle3", "bin/idle3.12",
+        ):
+            for p in py.glob(pattern):
+                if p not in candidates:
+                    candidates.append(p)
+
+        target_set = {p.resolve() for p in candidates}
+        removing_libs = {
+            p.name for p in candidates
+            if p.suffix in (".dylib", ".so")
+            and p.name.startswith(("libtcl", "libtk"))
+        }
+        referenced = set()
+        if removing_libs:
+            for path in sorted(self.contents.rglob("*")):
+                if not path.is_file() or path.is_symlink():
+                    continue
+                try:
+                    if not is_macho(path):
+                        continue
+                except Exception:
+                    continue
+                if path.resolve() in target_set:
+                    continue
+                for dep in otool_l(path):
+                    if Path(dep).name in removing_libs:
+                        referenced.add(Path(dep).name)
+        if referenced:
+            self.warnings.append(
+                "prune: keeping Tk/Tcl (still referenced by kept Mach-O: {})".format(
+                    ", ".join(sorted(referenced))))
+            candidates = [
+                p for p in candidates
+                if not (p.name in referenced or p.name.startswith(("libtcl", "libtk"))
+                        or p.name == "_tkinter.cpython-312-darwin.so")
+            ]
+
+        removed_bytes = 0
+        for p in candidates:
+            try:
+                if p.is_dir() and not p.is_symlink():
+                    size = sum(f.stat().st_size for f in p.rglob("*")
+                               if f.is_file() and not f.is_symlink())
+                    shutil.rmtree(p)
+                else:
+                    size = p.lstat().st_size if p.exists() or p.is_symlink() else 0
+                    p.unlink()
+            except FileNotFoundError:
+                continue
+            removed_bytes += size
+        after = self.bundle_size()
+        print("prune: removed {} files/dirs, {:.1f} MB; bundle {:.1f} MB -> {:.1f} MB".format(
+            len(candidates), removed_bytes / 1e6, before / 1e6, after / 1e6))
+
     # ---- driver ---------------------------------------------------------
 
     def run_all(self):
         self.install_python()
         self.stage_hamster()           # creates Resources tree + python package
         self.collect_python_packages()  # gi/cairo/dbus pure python + .so seeds
-        self.write_sitecustomize()
         self.collect_native()           # dylib seeds, loaders, exes, gio module
         self.rewrite_all()              # install_name_tool + ad-hoc signing
         self.install_typelibs()
@@ -802,7 +996,10 @@ class Collector:
         self.write_pixbuf_cache()
         self.install_dbus_files()
         self.verify_locale_and_data()
+        self.write_icon()
         self.write_plist_and_launcher()
+        if self.prune_enabled:
+            self.prune()
         if self.sign:
             self.sign_bundle()
         self.audit()
@@ -816,18 +1013,23 @@ class Collector:
     def audit(self):
         bad = []
         count = 0
+        archs = set()
+        macho_paths = set()
         for path in sorted(self.contents.rglob("*")):
             if not path.is_file() or path.is_symlink():
                 continue
             if not is_macho(path):
                 continue
             count += 1
+            macho_paths.add(path)
+            archs.update(run(["lipo", "-archs", str(path)]).stdout.split())
             for dep in otool_l(path):
                 if (dep.startswith(self.prefix_str + "/")
                         or dep.startswith(str(self.prefix) + "/")
                         or "/Cellar/" in dep):
                     bad.append((path, dep))
-        print("audit: {} Mach-O files, {} prefix references".format(count, len(bad)))
+        print("audit: {} Mach-O files, {} prefix references, archs={}".format(
+            count, len(bad), ",".join(sorted(archs))))
         for path, dep in bad:
             print("  BAD {} -> {}".format(path, dep))
         # Typelibs are not Mach-O but also carry shared-library paths.
@@ -840,9 +1042,31 @@ class Collector:
             len(typelib_bad)))
         for path in typelib_bad:
             print("  BAD typelib {}".format(path))
-        if bad or typelib_bad:
-            raise RuntimeError("audit found {} external references".format(
-                len(bad) + len(typelib_bad)))
+        # Relocatability audit: no non-Mach-O file may embed the build-time
+        # bundle path.  defs.py is the only allowed exception: its
+        # DATA_DIR fallback is overridden at runtime by HAMSTER_DATA_DIR.
+        allowed = {self.sitepackages / "hamster" / "defs.py"}
+        prefix_bytes = str(self.resources).encode()
+        baked = []
+        for path in sorted(self.contents.rglob("*")):
+            if (not path.is_file() or path.is_symlink() or path in allowed
+                    or path in macho_paths):
+                continue
+            try:
+                if prefix_bytes in path.read_bytes():
+                    baked.append(path)
+            except OSError:
+                continue
+        print("audit: {} files with baked bundle path (excluding defs.py fallback)".format(
+            len(baked)))
+        for path in baked:
+            print("  BAD baked path {}".format(path))
+        problems = len(bad) + len(typelib_bad) + len(baked)
+        if archs - {"arm64"}:
+            print("  BAD architectures: {}".format(",".join(sorted(archs))))
+            problems += 1
+        if problems:
+            raise RuntimeError("audit found {} problem(s)".format(problems))
         for w in self.warnings:
             print("warning: " + w)
 
@@ -853,17 +1077,19 @@ def main():
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--prefix", default="/opt/local",
                         help="package manager prefix (default: /opt/local)")
-    parser.add_argument("--app", default=str(REPO_ROOT / "build/macos/spikes/Hamster.app"),
+    parser.add_argument("--app", default=str(REPO_ROOT / "build/macos/Hamster.app"),
                         help="destination .app bundle")
     parser.add_argument("--python-archive", default=None,
                         help="python-build-standalone install_only.tar.gz")
     parser.add_argument("--repo", default=str(REPO_ROOT))
+    parser.add_argument("--no-prune", action="store_true",
+                        help="skip conservative pruning of Tk/Tcl and pip")
     parser.add_argument("--no-sign", action="store_true",
                         help="skip ad-hoc codesign (files will not run on arm64)")
     args = parser.parse_args()
 
     Collector(args.prefix, args.app, args.python_archive, args.repo,
-              sign=not args.no_sign).run_all()
+              sign=not args.no_sign, prune=not args.no_prune).run_all()
 
 
 if __name__ == "__main__":
