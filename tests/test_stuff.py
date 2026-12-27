@@ -4,8 +4,10 @@ sys.path.insert(0, os.path.realpath(os.path.join(os.path.dirname(__file__), "../
 
 import datetime as pdt
 import unittest
+from unittest import mock
 import re
 from hamster.lib import datetime as dt
+from hamster.lib import stuff
 from hamster.lib.dbus import (
     to_dbus_fact,
     to_dbus_fact_json,
@@ -597,6 +599,106 @@ class TestDBus(unittest.TestCase):
         dbus_range = to_dbus_range(range)
         return_range = from_dbus_range(dbus_range)
         self.assertEqual(return_range, range)
+
+
+class TestLocaleFirstWeekday(unittest.TestCase):
+
+    def _mock_result(self, stdout="", stderr="", returncode=0):
+        return mock.Mock(returncode=returncode, stdout=stdout, stderr=stderr)
+
+    def test_parse_glibc_output(self):
+        # glibc's first_weekday uses 1 == Sunday, 2 == Monday, ...
+        self.assertEqual(
+            stuff._parse_locale_first_weekday("1\n"), 0)  # Sunday (en_US)
+        self.assertEqual(
+            stuff._parse_locale_first_weekday("2\n"), 1)  # Monday (de_DE)
+        self.assertEqual(
+            stuff._parse_locale_first_weekday("7\n"), 6)  # Saturday (ar_EG)
+        self.assertEqual(
+            stuff._parse_locale_first_weekday("2\r\n"), 1)
+
+    def test_parse_invalid_output(self):
+        for output in (
+                "",
+                "\n",
+                "0\n",
+                "8\n",
+                "-1\n",
+                "foo\n",
+                "2x\n",
+                ):
+            with self.subTest(output=output):
+                self.assertIsNone(stuff._parse_locale_first_weekday(output))
+
+    def test_locale_available(self):
+        for stdout, expected in (
+                ("1\n", 0),  # en_US: Sunday
+                ("2\n", 1),  # de_DE: Monday
+                ("7\n", 6),  # ar_EG: Saturday
+                ):
+            with self.subTest(stdout=stdout), \
+                    mock.patch("hamster.lib.stuff.shutil.which",
+                               return_value="/usr/bin/locale") as which, \
+                    mock.patch("hamster.lib.stuff.subprocess.run",
+                               return_value=self._mock_result(stdout=stdout)) as run:
+                self.assertEqual(stuff.locale_first_weekday(), expected)
+                which.assert_called_once_with("locale")
+                args, kwargs = run.call_args
+                self.assertEqual(args[0], ["/usr/bin/locale", "first_weekday"])
+                self.assertFalse(kwargs.get("shell", False))
+
+    def test_missing_locale_command_falls_back_to_monday(self):
+        with mock.patch("hamster.lib.stuff.shutil.which", return_value=None), \
+                mock.patch("hamster.lib.stuff.subprocess.run") as run, \
+                self.assertNoLogs("hamster.lib.stuff", level="WARNING"):
+            self.assertEqual(stuff.locale_first_weekday(), 1)
+        run.assert_not_called()
+
+    def test_unsupported_locale_keywords_fall_back_to_monday(self):
+        results = (
+            # musl's locale exits 0 with empty output for these keywords
+            self._mock_result(stdout=""),
+            self._mock_result(stdout="garbage\n"),
+            self._mock_result(returncode=1,
+                              stderr="unknown keyword first_weekday\n"),
+            )
+        for result in results:
+            with self.subTest(result=result), \
+                    mock.patch("hamster.lib.stuff.shutil.which",
+                               return_value="/usr/bin/locale"), \
+                    mock.patch("hamster.lib.stuff.subprocess.run",
+                               return_value=result), \
+                    self.assertNoLogs("hamster.lib.stuff", level="WARNING"):
+                self.assertEqual(stuff.locale_first_weekday(), 1)
+
+    def test_locale_command_failure_falls_back_to_monday(self):
+        errors = (
+            OSError("cannot execute"),
+            stuff.subprocess.TimeoutExpired(["locale"], 5),
+            )
+        for error in errors:
+            with self.subTest(error=error), \
+                    mock.patch("hamster.lib.stuff.shutil.which",
+                               return_value="/usr/bin/locale"), \
+                    mock.patch("hamster.lib.stuff.subprocess.run",
+                               side_effect=error), \
+                    self.assertNoLogs("hamster.lib.stuff", level="WARNING"):
+                self.assertEqual(stuff.locale_first_weekday(), 1)
+
+    def test_week_starts_on_first_weekday(self):
+        # 2026-12-30 is a Wednesday
+        day = dt.date(2026, 12, 30)
+        cases = (
+            (0, dt.date(2026, 12, 27), dt.date(2027, 1, 2)),  # Sunday
+            (1, dt.date(2026, 12, 28), dt.date(2027, 1, 3)),  # Monday
+            (6, dt.date(2026, 12, 26), dt.date(2027, 1, 1)),  # Saturday
+            )
+        for first_weekday, expected_start, expected_end in cases:
+            with self.subTest(first_weekday=first_weekday), \
+                    mock.patch("hamster.lib.stuff.locale_first_weekday",
+                               return_value=first_weekday):
+                self.assertEqual(stuff.week(day),
+                                 (expected_start, expected_end))
 
 
 if __name__ == '__main__':
