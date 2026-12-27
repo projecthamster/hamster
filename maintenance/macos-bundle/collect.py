@@ -239,9 +239,29 @@ export GDK_PIXBUF_MODULE_FILE="$RUNTIME/loaders.cache"
 
 # --- private session bus ---------------------------------------------------
 
+# D-Bus address values must percent-escape every byte outside
+# [A-Za-z0-9_./-]: a space in $HOME (or in any other path component)
+# would otherwise yield "character ' ' should have been escaped".
+dbus_escape_value() {
+    printf '%s' "$1" | od -An -tx1 -v | LC_ALL=C awk '
+    BEGIN { safe = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_./-" }
+    {
+        for (i = 1; i <= NF; i++) {
+            h = $i
+            hi = index("0123456789abcdef", substr(h, 1, 1)) - 1
+            lo = index("0123456789abcdef", substr(h, 2, 1)) - 1
+            n = hi * 16 + lo
+            c = sprintf("%c", n)
+            if (index(safe, c) > 0) printf "%s", c
+            else printf "%%%02X", n
+        }
+    }'
+}
+
 BUS_SOCKET="$RUNTIME/bus"
 BUS_PIDFILE="$RUNTIME/bus.pid"
-export DBUS_SESSION_BUS_ADDRESS="unix:path=$BUS_SOCKET"
+BUS_SOCKET_ESCAPED=$(dbus_escape_value "$BUS_SOCKET")
+export DBUS_SESSION_BUS_ADDRESS="unix:path=$BUS_SOCKET_ESCAPED"
 
 bus_alive() {
     "$RES/bin/dbus-send" --session --print-reply --reply-timeout=1000 \
