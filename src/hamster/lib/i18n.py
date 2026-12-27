@@ -45,7 +45,8 @@ def setup_gtk_locale():
     rebind the domain to the bundle's locale directory.
 
     Only bindtextdomain is called: the default text domain must stay
-    'hamster'.  Failures are swallowed so startup can never be broken.
+    'hamster'.  Only Python exceptions are swallowed; a C-level crash (e.g.
+    a bad pointer dereference in ctypes) would not be caught here.
     """
     data_dir = os.environ.get("HAMSTER_DATA_DIR")
     if not data_dir:
@@ -71,12 +72,17 @@ def setup_gtk_locale():
         if not libs:
             return
         intl = ctypes.CDLL(libs[0])
+        # Return values are intentionally ignored: set restype to None (void)
+        # so ctypes does not convert the returned char* to a Python string.
+        # A c_char_p restype would strlen() the pointer, and if libintl ever
+        # returns a garbage pointer that segfaults (uncatchable from Python).
         intl.bindtextdomain.argtypes = [ctypes.c_char_p, ctypes.c_char_p]
-        intl.bindtextdomain.restype = ctypes.c_char_p
+        intl.bindtextdomain.restype = None
         intl.bindtextdomain(b"gtk40", os.fsencode(locale_dir))
         if hasattr(intl, "bind_textdomain_codeset"):
             intl.bind_textdomain_codeset.argtypes = [
                 ctypes.c_char_p, ctypes.c_char_p]
+            intl.bind_textdomain_codeset.restype = None
             intl.bind_textdomain_codeset(b"gtk40", b"UTF-8")
     except Exception:
         pass
