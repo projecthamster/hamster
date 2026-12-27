@@ -25,6 +25,7 @@ import cairo
 import re
 
 from gi.repository import Gdk as gdk
+from gi.repository import GLib as glib
 from gi.repository import Gtk as gtk
 from gi.repository import GObject as gobject
 from gi.repository import PangoCairo as pangocairo
@@ -54,22 +55,63 @@ def extract_search(text):
     return search
 
 def guard_commas(entry, allow_commas):
-    """Block inserted text containing commas unless allowed.
+    """Block insertions that add commas to entry unless allowed.
 
-    Gtk.Entry routes typing and paste through its Gtk.Text delegate, so
-    the handler must be connected there (the Entry's own signal is only
-    emitted for direct programmatic calls).  Falls back to the entry when
-    no delegate is available.
+    A Python handler cannot be connected to GtkEditable's "insert-text"
+    signal: its in/out position argument is declared as a pointer by GTK
+    but as an int in the GIR data.  PyGObject then calls
+    g_value_get_int() on a pointer GValue and GLib logs
+    "g_value_get_int: assertion 'G_VALUE_HOLDS_INT (value)' failed" for
+    every insertion, including programmatic Gtk.Entry.set_text() calls.
 
-    Returns the handler id of the connected "insert-text" handler.
+    Instead watch "changed" and undo changes that increase the number of
+    commas, restoring the previous text and cursor position.  The undo
+    is deferred to an idle callback because editing the entry from
+    inside "changed" during a key press or paste would call
+    Gtk.Text.set_text() while GTK is still inside a user action, which
+    logs "Cannot begin irreversible action while in user action".
+    Legacy values set with allow_commas() enabled are kept, and commas
+    can still be deleted while editing them.
+
+    Returns the handler id of the connected "changed" handler.
     """
-    def on_insert_text(editable, text, *args):
-        if "," in (text or "") and not allow_commas():
-            gobject.signal_stop_emission_by_name(editable, "insert-text")
+    state = {"text": entry.get_text(), "source": 0}
 
-    delegate = entry.get_delegate()
-    target = delegate if delegate is not None else entry
-    return target.connect("insert-text", on_insert_text)
+    def restore():
+        state["source"] = 0
+        if allow_commas() or entry.get_text() == state["text"]:
+            return glib.SOURCE_REMOVE
+        entry.handler_block(handler_id)
+        try:
+            entry.set_text(state["text"])
+            entry.set_position(state["cursor"])
+        finally:
+            entry.handler_unblock(handler_id)
+        return glib.SOURCE_REMOVE
+
+    def on_changed(entry):
+        text = entry.get_text()
+        previous = state["text"]
+        if allow_commas() or text.count(",") <= previous.count(","):
+            if state["source"]:
+                glib.source_remove(state["source"])
+                state["source"] = 0
+            state["text"] = text
+            return
+        if state["source"]:
+            return
+
+        # Restore the cursor to where the inserted text began (the
+        # length of the common prefix).
+        cursor = 0
+        limit = min(len(previous), len(text))
+        while cursor < limit and previous[cursor] == text[cursor]:
+            cursor += 1
+        state["cursor"] = cursor
+        state["source"] = glib.idle_add(restore)
+
+    handler_id = entry.connect("changed", on_changed)
+    return handler_id
 
 
 class DataRow(object):
