@@ -83,7 +83,7 @@ Ready-made builds for Apple Silicon (arm64) are attached to
 [GitHub Releases](https://github.com/projecthamster/hamster/releases) as
 `Hamster-<version>-arm64.dmg`. They are self-contained (no MacPorts, Homebrew
 or Xcode needed) and require **macOS 27 or later**; Intel Macs are not
-supported.
+supported. The app follows the system light/dark appearance at launch.
 
 1. Download the DMG, double-click it, drag **Hamster.app** to **Applications**,
    then eject the disk image.

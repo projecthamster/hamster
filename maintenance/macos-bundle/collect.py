@@ -243,6 +243,16 @@ export PYTHONNOUSERSITE=1
 export PYTHONDONTWRITEBYTECODE=1
 unset PYTHONPATH PYTHONHOME
 
+# Follow the macOS light/dark appearance.  GTK4's Quartz backend does not
+# map NSAppearance to GtkSettings (gtk-interface-color-scheme is unsupported
+# there), so Adwaita never switches to dark on its own; GTK_THEME is applied
+# when the theme is loaded at launch (not live) and is the reliable lever.
+# Respect an explicit GTK_THEME override from the user.
+if [ -z "${GTK_THEME-}" ] && \
+        [ "$(defaults read -g AppleInterfaceStyle 2>/dev/null)" = "Dark" ]; then
+    export GTK_THEME=Adwaita:dark
+fi
+
 mkdir -p "$RUNTIME/bin" "$RUNTIME/dbus-1/services"
 chmod 700 "$RUNTIME"
 
