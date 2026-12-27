@@ -3,6 +3,7 @@
 import os
 import sys
 import unittest
+import warnings
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src'))
 
@@ -334,6 +335,14 @@ class TestGtk4WidgetInstantiation(unittest.TestCase):
         self.assertEqual(selected.hday(), day)
         self.assertEqual(selected.time(), now.time())
 
+    def _flush_main_context(self):
+        from gi.repository import GLib
+        context = GLib.MainContext.default()
+        for _ in range(100):
+            if not context.pending():
+                break
+            context.iteration(False)
+
     def test_guard_commas(self):
         from hamster.widgets.activityentry import guard_commas
         entry = gtk.Entry()
@@ -345,21 +354,58 @@ class TestGtk4WidgetInstantiation(unittest.TestCase):
         self.assertIsNotNone(delegate)
 
         delegate.insert_text("ok", -1)
+        self._flush_main_context()
         self.assertEqual(entry.get_text(), "ok")
 
         delegate.insert_text("a,b", -1)
+        self._flush_main_context()
         self.assertEqual(entry.get_text(), "ok")
 
         entry.set_text("")
+        self._flush_main_context()
         delegate.insert_text(",", -1)
+        self._flush_main_context()
         self.assertEqual(entry.get_text(), "")
 
         entry.insert_text("x,y", -1)
+        self._flush_main_context()
         self.assertEqual(entry.get_text(), "")
 
         allow["value"] = True
         entry.set_text("legacy, value")
         self.assertEqual(entry.get_text(), "legacy, value")
+
+        # legacy commas can still be deleted while editing
+        allow["value"] = False
+        entry.set_position(7)
+        delegate.delete_text(6, 7)
+        self._flush_main_context()
+        self.assertEqual(entry.get_text(), "legacy value")
+
+    def test_guard_commas_no_gvalue_warning(self):
+        # Connecting a Python handler to GtkEditable's "insert-text"
+        # signal made PyGObject emit a g_value_get_int GLib warning on
+        # every text change.  See guard_commas() docstring.
+        from hamster.widgets.activityentry import guard_commas
+        entry = gtk.Entry()
+        allow = {"value": False}
+        guard_commas(entry, lambda: allow["value"])
+
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            entry.set_text("ok")
+            allow["value"] = True
+            entry.set_text("legacy, value")
+            allow["value"] = False
+            entry.set_text("ok")
+            entry.get_delegate().insert_text("a,b", -1)
+            self._flush_main_context()
+            entry.insert_text("x,y", -1)
+            self._flush_main_context()
+
+        messages = [str(w.message) for w in caught]
+        self.assertFalse(
+            [m for m in messages if "g_value_get_int" in m], messages)
 
     def test_collapsed_hover_never_exceeds_viewport(self):
         from hamster.overview import Totals, collapsed_hover_height
