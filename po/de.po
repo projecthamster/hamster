@@ -12,7 +12,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Hamster master\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-27 17:26+0100\n"
+"POT-Creation-Date: 2026-12-27 18:26+0100\n"
 "PO-Revision-Date: 2017-04-15 08:27+0200\n"
 "Last-Translator: Benjamin Steinwender <b@stbe.at>\n"
 "Language-Team: Deutsch <gnome-de@gnome.org>\n"
@@ -41,46 +41,46 @@ msgstr ""
 "die Startzeit nach dem Tagesbeginn liegt. Liegt die Startzeit dagegen vor "
 "dem Tagesbeginn, gehört die Tätigkeit zum vorherigen Hamster-Tag."
 
-#: ../src/hamster-cli.py:331
+#: ../src/hamster-cli.py:335
 msgid "No activity"
 msgstr "Keine Aktivität"
 
-#: ../src/hamster-cli.py:353 ../src/hamster/reports.py:307
+#: ../src/hamster-cli.py:357 ../src/hamster/reports.py:307
 msgid "Activity"
 msgstr "Tätigkeit"
 
-#: ../src/hamster-cli.py:354 ../src/hamster/preferences.py:112
+#: ../src/hamster-cli.py:358 ../src/hamster/preferences.py:112
 #: ../src/hamster/reports.py:308
 msgid "Category"
 msgstr "Kategorie"
 
-#: ../src/hamster-cli.py:355 ../src/hamster/reports.py:309
+#: ../src/hamster-cli.py:359 ../src/hamster/reports.py:309
 msgid "Tags"
 msgstr "Schlagworte"
 
-#: ../src/hamster-cli.py:356 ../src/hamster/reports.py:313
+#: ../src/hamster-cli.py:360 ../src/hamster/reports.py:313
 msgid "Description"
 msgstr "Beschreibung"
 
-#: ../src/hamster-cli.py:357 ../src/hamster/reports.py:310
+#: ../src/hamster-cli.py:361 ../src/hamster/reports.py:310
 msgid "Start"
 msgstr "Beginn"
 
-#: ../src/hamster-cli.py:358 ../src/hamster/reports.py:311
+#: ../src/hamster-cli.py:362 ../src/hamster/reports.py:311
 msgid "End"
 msgstr "Ende"
 
-#: ../src/hamster-cli.py:359 ../src/hamster/reports.py:312
+#: ../src/hamster-cli.py:363 ../src/hamster/reports.py:312
 msgid "Duration"
 msgstr "Dauer"
 
-#: ../src/hamster-cli.py:385 ../src/hamster/preferences.py:52
+#: ../src/hamster-cli.py:389 ../src/hamster/preferences.py:52
 #: ../src/hamster/reports.py:79 ../src/hamster/reports.py:111
-#: ../src/hamster/reports.py:247
+#: ../src/hamster/reports.py:247 ../data/edit_activity.ui:207
 msgid "Unsorted"
 msgstr "Unsortiert"
 
-#: ../src/hamster-cli.py:424
+#: ../src/hamster-cli.py:428
 msgid ""
 "\n"
 "Actions:\n"
@@ -157,8 +157,8 @@ msgstr ""
 "    hamster search pancakes 2012-08-01 2012-08-30\n"
 "        nach einer Tätigkeit mit dem Begriff 'pancakes` zwischen dem 1. und "
 "30.\n"
-"        August 2012 suchen. Geprüft werden Tätigkeit, Kategorie, Beschreibung "
-"und Schlagworte\n"
+"        August 2012 suchen. Geprüft werden Tätigkeit, Kategorie, "
+"Beschreibung und Schlagworte\n"
 
 #: ../src/hamster/about.py:35
 msgid "Project Hamster — track your time"
@@ -202,7 +202,7 @@ msgid "Add activity"
 msgstr "Tätigkeit hinzufügen"
 
 #: ../src/hamster/edit_activity.py:391 ../src/hamster/edit_activity.py:394
-#: ../src/hamster/edit_activity.py:397
+#: ../src/hamster/edit_activity.py:397 ../data/edit_activity.ui:277
 msgid "Save"
 msgstr "Speichern"
 
@@ -260,7 +260,7 @@ msgstr "Tätigkeit bearbeiten"
 msgid "Edit Category"
 msgstr "Kategorie bearbeiten"
 
-#: ../src/hamster/preferences.py:446
+#: ../src/hamster/preferences.py:446 ../data/edit_activity.ui:272
 msgid "Cancel"
 msgstr "_Abbrechen"
 
@@ -277,7 +277,7 @@ msgid "New Activity"
 msgstr "_Neue Tätigkeit"
 
 #. column title in the TSV export format
-#: ../src/hamster/reports.py:135
+#: ../src/hamster/reports.py:135 ../data/edit_activity.ui:220
 msgid "activity"
 msgstr "Tätigkeit"
 
@@ -297,17 +297,18 @@ msgid "duration minutes"
 msgstr "Dauer in Minuten"
 
 #. column title in the TSV export format
-#: ../src/hamster/reports.py:143
+#: ../src/hamster/reports.py:143 ../data/edit_activity.ui:195
 msgid "category"
 msgstr "Kategorie"
 
 #. column title in the TSV export format
-#: ../src/hamster/reports.py:145
+#: ../src/hamster/reports.py:145 ../data/edit_activity.ui:77
 msgid "description"
 msgstr "Beschreibung"
 
 #. column title in the TSV export format
 #: ../src/hamster/reports.py:147 ../src/hamster/reports.py:302
+#: ../data/edit_activity.ui:245
 msgid "tags"
 msgstr "Schlagworte"
 
@@ -405,26 +406,106 @@ msgstr "XML"
 msgid "iCal"
 msgstr "iCal"
 
-#~ msgid "Today:"
-#~ msgstr "Heute:"
+#: ../data/date_range.ui:27
+msgid "Today:"
+msgstr "Heute:"
 
-#~ msgid "Week:"
-#~ msgstr "Woche:"
+#: ../data/date_range.ui:50
+msgid "Week:"
+msgstr "Woche:"
 
-#~ msgid "Month:"
-#~ msgstr "Monat:"
+#: ../data/date_range.ui:73
+msgid "Month:"
+msgstr "Monat:"
 
-#~ msgid "Range:"
-#~ msgstr "Datumsbereich:"
+#: ../data/date_range.ui:97
+msgid "Range:"
+msgstr "Datumsbereich:"
 
-#~ msgid "to"
-#~ msgstr "bis"
+#: ../data/date_range.ui:122 ../data/date_range.ui:149
+msgid "Selected day"
+msgstr ""
 
-#~ msgid "Apply"
-#~ msgstr "Anwenden"
+#: ../data/date_range.ui:125
+msgid "Use the day selected in the overview as range start"
+msgstr ""
 
-#~ msgid "Add Earlier Activity"
-#~ msgstr "Neue Tätigkeit hinzufügen"
+#: ../data/date_range.ui:132
+msgid "to"
+msgstr "bis"
+
+#: ../data/date_range.ui:152
+msgid "Use the day selected in the overview as range end"
+msgstr ""
+
+#: ../data/date_range.ui:167
+msgid "Apply"
+msgstr "Anwenden"
+
+#: ../data/edit_activity.ui:5
+msgid "Add Earlier Activity"
+msgstr "Neue Tätigkeit hinzufügen"
+
+#: ../data/edit_activity.ui:57
+msgid "cmdline"
+msgstr ""
+
+#: ../data/edit_activity.ui:112
+#, fuzzy
+msgid "start"
+msgstr "Beginn"
+
+#: ../data/edit_activity.ui:136
+#, fuzzy
+msgid "start date"
+msgstr "Beginn"
+
+#: ../data/edit_activity.ui:150
+#, fuzzy
+msgid "end"
+msgstr "Ende"
+
+#: ../data/edit_activity.ui:174
+#, fuzzy
+msgid "end date"
+msgstr "Ende"
+
+#: ../data/edit_activity.ui:262
+msgid "Delete"
+msgstr ""
+
+#: ../data/preferences.ui:5
+msgid "Time Tracker Preferences"
+msgstr "hamster-time-tracker Einstellungen"
+
+#: ../data/preferences.ui:39
+msgid "New day starts at"
+msgstr "Neuer Tag beginnt um"
+
+#: ../data/preferences.ui:57
+msgid "Tracking"
+msgstr "Erfassung"
+
+#: ../data/preferences.ui:84
+msgid "_Categories"
+msgstr "_Kategorien"
+
+#: ../data/preferences.ui:154
+msgid "_Activities"
+msgstr "_Tätigkeiten"
+
+#: ../data/preferences.ui:253
+msgid "Tags that should appear in autocomplete"
+msgstr ""
+"Schlagworte, die in der automatischen Vervollständigung erscheinen sollen"
+
+#: ../data/preferences.ui:267
+msgid "Categories and Tags"
+msgstr "Kategorien und Schlagworte"
+
+#: ../data/preferences.ui:279
+msgid "Close"
+msgstr ""
 
 #~ msgid "Stop tracking on idle"
 #~ msgstr "Erfassung bei Untätigkeit anhalten"
@@ -529,29 +610,17 @@ msgstr "iCal"
 #~ msgid "The overview window of hamster time tracker"
 #~ msgstr "Das Übersichtsfenster der Hamster-Zeiterfassung"
 
-#~ msgid "Time Tracker Preferences"
-#~ msgstr "hamster-time-tracker Einstellungen"
-
 #~ msgid "Stop tracking when computer becomes idle"
 #~ msgstr "Im Leerlauf die Erfassung anhalten"
 
 #~ msgid "Remind of current activity every:"
 #~ msgstr "An momentane Tätigkeit erinnern:"
 
-#~ msgid "New day starts at"
-#~ msgstr "Neuer Tag beginnt um"
-
 #~ msgid "Use following todo list if available:"
 #~ msgstr "Folgende Aufgabenliste verwenden, falls verfügbar:"
 
 #~ msgid "Integration"
 #~ msgstr "Integration"
-
-#~ msgid "Tracking"
-#~ msgstr "Erfassung"
-
-#~ msgid "_Categories"
-#~ msgstr "_Kategorien"
 
 #~ msgid "Category list"
 #~ msgstr "Kategorienliste"
@@ -562,21 +631,11 @@ msgstr "iCal"
 #~ msgid "Remove category"
 #~ msgstr "Kategorie entfernen"
 
-#~ msgid "_Activities"
-#~ msgstr "_Tätigkeiten"
-
 #~ msgid "Activity list"
 #~ msgstr "Tätigkeitsliste"
 
 #~ msgid "Remove activity"
 #~ msgstr "Tätigkeit entfernen"
-
-#~ msgid "Tags that should appear in autocomplete"
-#~ msgstr ""
-#~ "Schlagworte, die in der automatischen Vervollständigung erscheinen sollen"
-
-#~ msgid "Categories and Tags"
-#~ msgstr "Kategorien und Schlagworte"
 
 #~ msgid "None"
 #~ msgstr "Nichts"
