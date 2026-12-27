@@ -363,7 +363,8 @@ class Totals(graphics.Scene):
 
         grand_total = sum(delta.total_seconds() / 60
                           for __, delta in totals['activity'])
-        self.category_totals.markup = "<b>Total: </b>%s; " % stuff.format_duration(grand_total)
+        self.category_totals.markup = "<b>%s: </b>%s; " % (
+            stuff.escape_pango(_("Total:")), stuff.format_duration(grand_total))
         self.category_totals.markup += ", ".join("<b>%s:</b> %s" % (stuff.escape_pango(cat), stuff.format_duration(hours)) for cat, hours in totals['category'])
 
         if not self.collapsed:

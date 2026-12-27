@@ -22,6 +22,8 @@ path, this script:
     icons, locale ``.mo``, ``.ui``/DB template/report template/art; bundles
     the pixbuf loaders, the GIO dconf module, ``dbus-daemon``,
     ``dbus-send`` and ``dconf-service``;
+  * generates ``Resources/<lang>.lproj/InfoPlist.strings`` for the languages
+    in ``po/LINGUAS`` so AppKit localizes its native panels (NSSavePanel);
   * writes *templates* (``@RES@``/``@RUNTIME@`` placeholders) for the private
     bus session.conf, the D-Bus service files and ``loaders.cache`` so the
     signed bundle stays immutable and relocatable; the launcher renders them
@@ -1149,6 +1151,39 @@ class Collector:
             self.warnings.append(
                 "gtk40.mo locale catalogs not found in {}".format(src_root))
 
+    def install_lproj(self):
+        """Declare bundle localizations so AppKit localizes native panels.
+
+        The export save dialog is a native NSSavePanel (GtkFileDialog on
+        Quartz).  AppKit picks the panel label language from the app
+        bundle's supported localizations, which it derives from
+        Resources/<lang>.lproj directories; without them the panels stay
+        English even under a German locale.  A minimal InfoPlist.strings
+        per language in po/LINGUAS is enough -- the panel strings
+        themselves come from AppKit's own catalogs.
+        """
+        linguas = self.repo / "po" / "LINGUAS"
+        if not linguas.exists():
+            self.warnings.append("po/LINGUAS missing; no .lproj generated")
+            return
+        langs = []
+        for line in linguas.read_text().splitlines():
+            lang = line.split("#", 1)[0].strip()
+            if not lang:
+                continue
+            # lproj names carry no gettext modifier: ca@valencia -> ca
+            lang = lang.split("@", 1)[0]
+            if lang not in langs:
+                langs.append(lang)
+        for lang in langs:
+            lproj = self.resources / (lang + ".lproj")
+            lproj.mkdir(parents=True, exist_ok=True)
+            (lproj / "InfoPlist.strings").write_text(
+                'CFBundleName = "Hamster";\n'
+                'CFBundleDisplayName = "Hamster";\n',
+                encoding="utf-8")
+        print("lproj localizations: {}".format(", ".join(langs)))
+
     def write_icon(self):
         """Build Resources/Hamster.icns from the scalable app icon."""
         svg = self.repo / "data" / "art" / "scalable" / "org.gnome.Hamster.GUI.svg"
@@ -1312,6 +1347,7 @@ class Collector:
         self.install_dbus_files()
         self.verify_locale_and_data()
         self.install_gtk_locale()
+        self.install_lproj()
         self.write_icon()
         self.write_plist_and_launcher()
         if self.prune_enabled:

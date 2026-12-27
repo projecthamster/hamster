@@ -411,7 +411,7 @@ class HamsterCli(object):
 
         for line in word_wrap(", ".join(cats), 80):
             print(line)
-        print("Total: ", total_duration.format())
+        print(_("Total:"), total_duration.format())
 
         print()
 
@@ -423,6 +423,12 @@ class HamsterCli(object):
 if __name__ == '__main__':
     from hamster.lib import i18n
     i18n.setup_i18n()
+
+    # Name the macOS application menu "Hamster" instead of "python3.x".
+    # Must run before gtk_init (app.register below): AppKit picks up the
+    # process name while initializing NSApplication.  No-op elsewhere.
+    from hamster.lib import macos
+    macos.setup_app_name()
 
     usage = _(
 """
