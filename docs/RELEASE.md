@@ -44,6 +44,7 @@ Targeted examples:
 
 ```bash
 python3 -m unittest tests.test_stuff -v
+python3 -m unittest tests.test_i18n_template -v
 xvfb-run -a python3 -m unittest tests.test_gtk4_smoke
 ```
 
@@ -257,10 +258,11 @@ the PR starts it.
 - **Translations**: issue #608 says the translation steps are unresolved;
   3.0.2 did not touch translated strings, and mwilck referenced work in #559.
   `po/` contains 66 `.po` files plus `LINGUAS`, `POTFILES.in`,
-  `POTFILES.skip`, and `wscript`; `po/wscript` uses `intltool_po` with
-  `appname = 'hamster'`. No documented `msgmerge`/`intltool-update` release
-  step exists; see TODO #741 ("update/refactor translations and i18n"). Open
-  question: whether and how to refresh `.po` files before a release.
+  `POTFILES.skip`, `wscript`, and `its/`; `po/wscript` uses `intltool_po` with
+  `appname = 'hamster'`. Generating the template and merging a catalog are
+  documented in `po/README.md` (checked by `tests.test_i18n_template`); see
+  TODO #741 ("update/refactor translations and i18n"). Open question: whether
+  and how to refresh `.po` files before a release.
 - **Flatpak improvements (#743), deferred app ID alignment (#725), and
   generated NEWS (#607)**: #744 now automates the Flatpak
   build/validation, the GitHub release with the NEWS section, and the
