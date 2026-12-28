@@ -20,9 +20,7 @@
 import logging
 logger = logging.getLogger(__name__)   # noqa: E402
 
-import bisect
 import cairo
-import re
 
 from gi.repository import Gdk as gdk
 from gi.repository import GLib as glib
@@ -31,28 +29,62 @@ from gi.repository import GObject as gobject
 from gi.repository import PangoCairo as pangocairo
 from gi.repository import Pango as pango
 from collections import defaultdict
-from copy import deepcopy
 
 from hamster import client
 from hamster.lib import datetime as dt
 from hamster.lib import stuff
 from hamster.lib import graphics
-from hamster.lib.configuration import runtime
 from hamster.lib.fact import Fact
 
 
 # note: Still experimenting in this module.
 #       Code redundancy to be removed later.
 
+# Magic string (DEL NUL DEL NUL) that we put at the end of text, so that we can
+# use the parser to canonicalize input, while preserving potentially significant
+# trailing whitespace and special chars.
+# Those trailing characters are likely incomplete user input and should be included in
+# the search text. Without this sentinel, the parser would drop them.
+# For example, we want `act @` to become `act@` instead of `act`.
+EXTRACT_SEARCH_SENTINEL = "\x7f\0\x7f\0"
+
 
 def extract_search(text):
-    fact = Fact.parse(text)
+    """Return a canonicalized version of text that we can search against the database,
+    or None if we can't search"""
+    plain = Fact.parse(text)
+    if not (plain.activity or plain.category or plain.tags or plain.description):
+        # Only time/whitespace so far. Return early because adding the sentinel would
+        # make us search for the time range as an activity name.
+        return ""
+    fact = Fact.parse(text + EXTRACT_SEARCH_SENTINEL)
     search = fact.activity
     if fact.category:
         search += "@%s" % fact.category
+    if fact.description.endswith(EXTRACT_SEARCH_SENTINEL):
+        if len(fact.description) > len(EXTRACT_SEARCH_SENTINEL):
+            # Disable autocompletion in the middle of typing a description, since
+            # descriptions aren't populated in the suggestion list.
+            return None
+        else:
+            # However, allow autocomplete for "activity@Category,", which parses as an
+            # empty description but could be the start of tags.
+            # Preserve whether the user already typed a space, so the autocomplete
+            # includes a space iff the user hasn't already typed one.
+            if text.endswith(" "):
+                return search + ", "
+            else:
+                return search + ","
     if fact.tags:
-        search += " #%s" % (" #".join(fact.tags))
-    return search
+        search += ", #%s" % (" #".join(fact.tags))
+
+    if search.endswith(EXTRACT_SEARCH_SENTINEL):
+        return search[: -len(EXTRACT_SEARCH_SENTINEL)]
+    # The parser is very lenient, so almost anything in the input will make it into the
+    # parsed representation. An exception is tag input between a `,` and a `#`. Such
+    # text is discarded. Give up on search/autocomplete in that case.
+    # If you `return search` here, then test_complete_finished_tag will break.
+    return None
 
 def guard_commas(entry, allow_commas):
     """Block insertions that add commas to entry unless allowed.
@@ -388,7 +420,7 @@ class CmdLineEntry(gtk.Entry):
             suggestions[label] += days
 
             if fact.tags:
-                label += " #%s" % (" #".join(fact.tags))
+                label += ", #%s" % (" #".join(fact.tags))
                 suggestions[label] += days
 
         for rec in self.storage.get_activities():
@@ -404,7 +436,7 @@ class CmdLineEntry(gtk.Entry):
         text = self.get_text()
         fact = Fact.parse(text)
         search = extract_search(text)
-        if not self.complete_tree.rows or not fact.activity:
+        if search is None or not self.complete_tree.rows or not fact.activity:
             return text, None
 
         label = self.complete_tree.rows[0].data
@@ -441,32 +473,15 @@ class CmdLineEntry(gtk.Entry):
         fact = Fact.parse(text)
         now = dt.datetime.now()
 
-        # figure out what we are looking for
-        # time -> activity[@category] -> tags -> description
-        # presence of an attribute means that we are not looking for the previous one
-        # we still might be looking for the current one though
-        looking_for = "start_time"
-        fields = ["start_time", "end_time", "activity", "category", "tags", "description", "done"]
-        for field in reversed(fields):
-            if getattr(fact, field, None):
-                looking_for = field
-                if text[-1] == " ":
-                    looking_for = fields[fields.index(field)+1]
-                break
-
-
-        fragments = [f for f in re.split(r"[\s|#]", text)]
-        current_fragment = fragments[-1] if fragments else ""
-
-
         search = extract_search(text)
 
         matches = []
-        for match, score in self.suggestions:
-            if search in match:
-                if match.startswith(search):
-                    score += 10**8 # boost beginnings
-                matches.append((match, score))
+        if search is not None:
+            for match, score in self.suggestions:
+                if search in match:
+                    if match.startswith(search):
+                        score += 10**8 # boost beginnings
+                    matches.append((match, score))
 
         # need to limit these guys, sorry
         matches = sorted(matches, key=lambda x: x[1], reverse=True)[:7]

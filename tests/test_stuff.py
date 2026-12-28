@@ -219,6 +219,10 @@ class TestFactParsing(unittest.TestCase):
         self.assertEqual(activity.description, "")
         self.assertEqual(set(activity.tags), set(["tag with space", "tag2"]))
 
+    def test_empty_tags_are_ignored(self):
+        activity = Fact.parse("case, # # # #")
+        self.assertEqual(activity.tags, [])
+
     def test_full(self):
         # plain activity name
         activity = Fact.parse(
