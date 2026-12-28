@@ -294,20 +294,21 @@ write_wrapper() {
     mv -f "$_tmp" "$_dest"
 }
 
-PYTHON_Q=$(quote_sq "$RES/python/bin/python3.12")
-# The GUI interpreter is invoked through a symlink in Contents/MacOS (created
-# by collect.py).  NSBundle only resolves the main bundle to Hamster.app when
-# the running executable lives in Contents/MacOS; AppKit then reads the
-# bundle's CFBundleName and its Resources/<lang>.lproj localizations, which
-# localizes the native Window menu and standard panels (NSSavePanel).  Running
-# Resources/python/bin/pythonX.Y directly leaves mainBundle at python/bin, so
-# those stay English and the app menu is named "python3.x".  Same interpreter,
-# so the non-GUI services keep using PYTHON_Q.
+# Every bundled Python process is invoked through a symlink in Contents/MacOS
+# (created by collect.py).  NSBundle only resolves the main bundle to
+# Hamster.app when the running executable lives in Contents/MacOS; AppKit then
+# reads the bundle's CFBundleName and its Resources/<lang>.lproj localizations,
+# which localizes the native Window menu and standard panels (NSSavePanel).
+# Running Resources/python/bin/pythonX.Y directly leaves mainBundle at
+# python/bin, so those stay English, the app menu is named "python3.x", and
+# macOS treats the process as a separate unbundled app: the D-Bus services
+# then get their own "python3.x" Dock icon next to Hamster.  The symlink is
+# the same, already-signed interpreter, so GUI and services all use it.
 GUI_PYTHON_Q=$(quote_sq "$CONTENTS/MacOS/python3.12")
 write_wrapper "$RUNTIME/bin/hamster" "$GUI_PYTHON_Q" "$(quote_sq "$RES/bin/hamster")"
-write_wrapper "$RUNTIME/bin/hamster-service" "$PYTHON_Q" \
+write_wrapper "$RUNTIME/bin/hamster-service" "$GUI_PYTHON_Q" \
     "$(quote_sq "$RES/libexec/hamster/hamster-service")"
-write_wrapper "$RUNTIME/bin/hamster-windows-service" "$PYTHON_Q" \
+write_wrapper "$RUNTIME/bin/hamster-windows-service" "$GUI_PYTHON_Q" \
     "$(quote_sq "$RES/libexec/hamster/hamster-windows-service")"
 write_wrapper "$RUNTIME/bin/hamster-gui-service" "$GUI_PYTHON_Q" \
     "$(quote_sq "$RES/bin/hamster")" "'--gapplication-service'"
@@ -367,7 +368,6 @@ bus_alive() {
         org.freedesktop.DBus.ListNames >/dev/null 2>&1
 }
 
-STARTED_BUS=0
 BUS_PID=""
 
 if bus_alive; then
@@ -384,26 +384,14 @@ else
         exit 1
     fi
     BUS_PID=$(head -n 1 "$BUS_PIDFILE" | tr -dc '0-9')
-    STARTED_BUS=1
     echo "hamster-launcher: started private bus pid=$BUS_PID at $DBUS_SESSION_BUS_ADDRESS" \
         >>"$RUNTIME/launcher.log"
 fi
 
-cleanup() {
-    rc=$?
-    if [ "$STARTED_BUS" = 1 ] && [ -n "$BUS_PID" ]; then
-        kill "$BUS_PID" 2>/dev/null || true
-        i=0
-        while kill -0 "$BUS_PID" 2>/dev/null && [ "$i" -lt 50 ]; do
-            sleep 0.1
-            i=$((i + 1))
-        done
-        kill -9 "$BUS_PID" 2>/dev/null || true
-        rm -f "$BUS_SOCKET" "$BUS_PIDFILE"
-    fi
-    exit "$rc"
-}
-trap cleanup EXIT
+# The bus is deliberately left running when the launcher exits: closing the
+# overview must not take down the D-Bus services, so CLI commands keep
+# working without the GUI.  The next launch reuses the live bus; after a
+# reboot the stale socket fails bus_alive and is replaced.
 trap 'exit 130' INT
 trap 'exit 143' TERM
 

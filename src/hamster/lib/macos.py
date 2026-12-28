@@ -40,3 +40,34 @@ def setup_app_name(name="Hamster"):
         send(process_info, sel("setProcessName:"), ns_name)
     except Exception:
         pass
+
+
+def hide_dock_icon():
+    """Mark this background service as a UI-element process (no Dock icon).
+
+    The bundle runs the D-Bus services through the Contents/MacOS interpreter
+    symlink so LaunchServices attributes them to Hamster.app, but every
+    process check-in would still create its own Dock tile next to the
+    overview's.  TransformProcessType converts the process to a UI element
+    (kProcessTransformToUIElementApplication), which suppresses the tile and
+    the menu bar while leaving D-Bus service operation untouched.  Call this
+    as early as possible, before any window-server connection.  No-op on
+    other platforms; failures are swallowed so service startup can never be
+    broken by it.
+    """
+    if sys.platform != "darwin":
+        return
+    try:
+        import ctypes
+
+        class ProcessSerialNumber(ctypes.Structure):
+            _fields_ = [("highLongOfPSN", ctypes.c_uint32),
+                        ("lowLongOfPSN", ctypes.c_uint32)]
+
+        application_services = ctypes.CDLL(
+            "/System/Library/Frameworks/ApplicationServices.framework/"
+            "ApplicationServices")
+        psn = ProcessSerialNumber(0, 2)  # kCurrentProcess
+        application_services.TransformProcessType(ctypes.byref(psn), 4)
+    except Exception:
+        pass

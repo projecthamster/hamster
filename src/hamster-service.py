@@ -26,9 +26,12 @@ from hamster.lib.dbus import (
     to_dbus_fact_json
 )
 from hamster.lib.fact import Fact, FactError
+from hamster.lib.macos import hide_dock_icon
 
 logger = default_logger(__file__)
 
+# Background service: no Dock icon of its own (macOS; no-op elsewhere).
+hide_dock_icon()
 
 DBusMainLoop(set_as_default=True)
 loop = glib.MainLoop()
