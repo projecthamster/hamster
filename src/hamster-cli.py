@@ -29,6 +29,12 @@ import re
 import gi
 gi.require_version('Gdk', '4.0')  # noqa: E402
 gi.require_version('Gtk', '4.0')  # noqa: E402
+# Importing Gtk otherwise auto-calls Gtk.init() (PyGObject legacy_autoinit),
+# which on macOS opens the Quartz display and turns even a plain CLI call
+# like `hamster list` into a foreground app that flashes a Dock icon.  Leave
+# initialization to GtkApplication (register/run) so only GUI commands do it.
+if hasattr(gi, "disable_legacy_autoinit"):
+    gi.disable_legacy_autoinit()
 from gi.repository import GLib as glib
 from gi.repository import Gdk as gdk
 from gi.repository import Gtk as gtk
@@ -151,8 +157,8 @@ class Hamster(gtk.Application):
     def on_activate_window(self, action=None, data=None):
         self._open_window(action.get_name(), data)
 
-    def on_activate_quit(self, data=None):
-        self.on_activate_quit()
+    def on_activate_quit(self, action=None, data=None):
+        self.quit()
 
     def on_startup(self, data=None):
         logger.debug("startup")
@@ -411,7 +417,7 @@ class HamsterCli(object):
 
         for line in word_wrap(", ".join(cats), 80):
             print(line)
-        print("Total: ", total_duration.format())
+        print(_("Total:"), total_duration.format())
 
         print()
 
@@ -423,6 +429,12 @@ class HamsterCli(object):
 if __name__ == '__main__':
     from hamster.lib import i18n
     i18n.setup_i18n()
+
+    # Name the macOS application menu "Hamster" instead of "python3.x".
+    # Must run before gtk_init (app.register below): AppKit picks up the
+    # process name while initializing NSApplication.  No-op elsewhere.
+    from hamster.lib import macos
+    macos.setup_app_name()
 
     usage = _(
 """
