@@ -6,6 +6,7 @@ data/preferences.ui
 data/org.gnome.Hamster.GUI.desktop.in
 data/org.gnome.hamster.gschema.xml
 src/hamster-cli.py
+src/hamster-service.py
 src/hamster/about.py
 src/hamster/edit_activity.py
 src/hamster/lib/stuff.py
@@ -13,4 +14,5 @@ src/hamster/overview.py
 src/hamster/preferences.py
 src/hamster/reports.py
 src/hamster/widgets/activityentry.py
+src/hamster/widgets/facttree.py
 src/hamster/widgets/reportchooserdialog.py

@@ -1,0 +1,21 @@
+<?xml version="1.0"?>
+<its:rules xmlns:its="http://www.w3.org/2005/11/its"
+           xmlns:gt="https://www.gnu.org/s/gettext/ns/its/extensions/1.0"
+           version="2.0">
+  <its:translateRule selector="/schemalist" translate="no"/>
+
+  <its:translateRule selector="//summary | //description" translate="yes"/>
+
+  <its:translateRule selector="//default[@l10n]" translate="yes"/>
+
+  <!-- The 'context' attribute is extracted as msgctxt. -->
+  <gt:contextRule selector="//default[@context]" contextPointer="@context"/>
+  <gt:escapeRule selector="//default/@context" escape="no"/>
+
+  <!-- Remove whitespace around the default value. -->
+  <gt:preserveSpaceRule selector="//default" space="trim"/>
+
+  <!-- The extracted strings are consumed by the library and never merged
+       back; do not escape special characters. -->
+  <gt:escapeRule selector="/schemalist" escape="no"/>
+</its:rules>
