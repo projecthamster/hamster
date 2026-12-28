@@ -10,7 +10,10 @@ from dbus.mainloop.glib import DBusGMainLoop
 from gi.repository import GLib as glib
 
 import hamster
+from hamster.lib.macos import hide_dock_icon
 
+# Background service: no Dock icon of its own (macOS; no-op elsewhere).
+hide_dock_icon()
 
 DBusGMainLoop(set_as_default=True)
 loop = glib.MainLoop()
