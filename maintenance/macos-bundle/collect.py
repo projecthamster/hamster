@@ -368,7 +368,6 @@ bus_alive() {
         org.freedesktop.DBus.ListNames >/dev/null 2>&1
 }
 
-STARTED_BUS=0
 BUS_PID=""
 
 if bus_alive; then
@@ -385,26 +384,14 @@ else
         exit 1
     fi
     BUS_PID=$(head -n 1 "$BUS_PIDFILE" | tr -dc '0-9')
-    STARTED_BUS=1
     echo "hamster-launcher: started private bus pid=$BUS_PID at $DBUS_SESSION_BUS_ADDRESS" \
         >>"$RUNTIME/launcher.log"
 fi
 
-cleanup() {
-    rc=$?
-    if [ "$STARTED_BUS" = 1 ] && [ -n "$BUS_PID" ]; then
-        kill "$BUS_PID" 2>/dev/null || true
-        i=0
-        while kill -0 "$BUS_PID" 2>/dev/null && [ "$i" -lt 50 ]; do
-            sleep 0.1
-            i=$((i + 1))
-        done
-        kill -9 "$BUS_PID" 2>/dev/null || true
-        rm -f "$BUS_SOCKET" "$BUS_PIDFILE"
-    fi
-    exit "$rc"
-}
-trap cleanup EXIT
+# The bus is deliberately left running when the launcher exits: closing the
+# overview must not take down the D-Bus services, so CLI commands keep
+# working without the GUI.  The next launch reuses the live bus; after a
+# reboot the stale socket fails bus_alive and is replaced.
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
