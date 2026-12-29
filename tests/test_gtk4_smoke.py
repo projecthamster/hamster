@@ -21,6 +21,37 @@ class TestGtk4WidgetInstantiation(unittest.TestCase):
     def setUpClass(cls):
         pass
 
+    def test_overview_start_day(self):
+        from unittest.mock import Mock, patch
+        from hamster.lib import datetime as dt
+        from hamster.lib.fact import Fact
+        from hamster.overview import Overview
+
+        view = Mock()
+        view.header_bar.search_button.get_active.return_value = False
+        cut = dt.datetime(2025, 12, 1, 5, 30)
+        before = cut - dt.timedelta(minutes=2)
+        crossing = Fact("work", start=before, end=cut + dt.timedelta(minutes=101))
+        ending = Fact("work", start=before, end=cut)
+        starting = Fact("work", start=cut, end=cut + dt.timedelta(minutes=1))
+        running = Fact("work", start=before)
+
+        def check(first, last, matches, expected):
+            view.header_bar.range_pick.get_range.return_value = (first, last)
+            view.storage.get_facts.return_value = matches
+            Overview.find_facts(view)
+            view.fact_tree.set_facts.assert_called_with(expected, scroll_to_top=False)
+            view.totals.set_facts.assert_called_with(expected)
+
+        nov, dec = dt.hday(2025, 11, 30), dt.hday(2025, 12, 1)
+        with patch("hamster.lib.configuration.conf", day_start=dt.time(5, 30)):
+            check(nov.replace(day=1), nov, [crossing], [crossing])
+            check(dec, dec.replace(day=31), [crossing], [])
+            check(nov, nov, [ending, starting], [ending])
+            check(dec, dec, [ending, starting], [starting])
+            check(dec, dec, [running], [])
+            view.header_bar.stop_button.set_sensitive.assert_called_with(True)
+
     def test_scene_creates(self):
         from hamster.lib.graphics import Scene
         scene = Scene()
