@@ -26,13 +26,6 @@ its user-facing change to the `## Changes in 3.1.0` section in
 - [ ] #740 — investigate and eventually replace the waf build system.
 - [ ] #741 — update/refactor translations and i18n.
 
-## 6. Feature PRs needing review or decisions
-
-- [ ] PR #720 — add `resume` and `continue` commands.
-- [ ] PR #616 / PR #617 — alternative and JSON export formats (decide on the approach).
-- [ ] PR #626 — add external activities feature (large and stale; re-evaluate).
-- [x] PR #631 — closed unresolved: stale/conflicting GNOME-only shutdown hook; 2021 review fixes lost in the 2025 force-push; not revived (see #638, #684 for remaining idle/Flatpak shutdown requests).
-
 ## Release-day checklist
 
 - [ ] Run clean build, tests, flake8, AppStream validation and Flatpak build.

@@ -1,78 +1,105 @@
 ## Changes in 3.1.0 (unreleased)
 
-Hamster has been ported from GTK3 to GTK4. This release requires Python
-3.10 or newer and GTK 4, and the Flatpak build now uses the GNOME 51
-runtime.
+Hamster has been ported from GTK3 to GTK4. This release also adds native
+macOS builds, JSON export, new command-line actions, and many overview and
+input fixes. It requires Python 3.10 or newer and GTK 4; the Flatpak build
+now uses the GNOME 51 runtime.
 
-Highlights:
-* Document contribution guidelines and repository policies (issue 585).
-* Clarify the README installation flow: Flatpak from Flathub as the
-  recommended path, upgrade/migration advice separated from fresh
-  installs, and current GNOME Shell extension guidance (issue 660).
-* Allow running from a source checkout without an installed GSettings
-  schema; the schemas are compiled and GSETTINGS_SCHEMA_DIR is set
-  automatically (issue 745).
-* Add a `--exit-all` command-line option that asks the running Hamster GUI
-  and background D-Bus services to quit without restarting anything; on
-  macOS it also stops the app bundle's private D-Bus session bus and starts
-  none if nothing is running (issue 746).
-* Add `continue`, `resume`, and `resume --no-gap` command-line actions to
-  continue or restart tracking the last activity (PR 720).
+### GTK 4 and interface
+
+* Port the application, UI files, widgets, preferences, editing window and
+  graphics framework to GTK 4 (PR 786), including:
+  - Restored activity/category autocomplete and fixed theme and
+    dark-theme colors. Autocompletion no longer adds duplicate spaces or
+    corrupts trailing special characters, and hashtag suggestions work
+    again (PR 795).
+  - Reworked keyboard handling with Escape/Ctrl+W shortcuts, Ctrl+Q to
+    close the window (PR 785), Enter-to-save from the cmdline, time fields
+    and edit window, Delete/F2 in the tree, and Insert as an alternative
+    to Ctrl-+ for adding an activity (PR 768).
+  - Replaced broken TreeView inline editing with dialog-based editing,
+    and fixed calendar/date handling, tag popup sizing, missing
+    preference icons, the day timeline and various runtime and layout
+    regressions.
+* Fix the application Quit action, which previously did nothing.
+* Make overview date/time columns independent of locale and font, resolve
+  the Arabic locale to `ar_EG`, and make first-day-of-week lookup robust
+  across locales and platforms (issue 756, PR 816).
+* Replace deprecated `utcfromtimestamp` calls with timezone-aware datetime
+  calls, fix Python 3.12 invalid escape sequence warnings, and remove the
+  old window presentation workaround that could cause timestamp overflows
+  after long uptimes (PR 778).
+
+### Overview and activity entry
+
 * Allow marking the day selected in the overview as the start or end of a
   manual activity range from the date range popup (issue 77).
+* Default new and cloned activities to the start date of the selected
+  overview range, and keep time-based entry on that day (issue 627).
+* Automatically update the selected day/week/month/manual range when the
+  date changes (PR 763, issue 633).
 * Show the full activity/category/tag name and duration as a tooltip when
   hovering over truncated labels in the overview totals (issue 501).
 * Make the overview stats area resizable with a draggable split between
   facts and stats, scroll long stats lists, and expand totals to fit all
   activity/category/tag entries (issue 457).
-* Port the application, UI files, widgets, preferences, editing window
-  and graphics framework to GTK4 (PR 786), including:
-  - Restored activity/category autocomplete and fixed theme colors.
-  - Reworked keyboard handling with Escape/Ctrl+W shortcuts, Ctrl+Q to
-    close the window, Enter-to-save, Delete/F2 in the tree and Insert as
-    an alternative to Ctrl-+ for adding an activity (PR 785, PR 768).
-  - Fixed dialog-based TreeView editing, calendar/date handling, tag
-    popup sizing, dark-theme totals, missing preference icons and
-    various runtime and layout regressions.
-* Update CI runners and Flatpak packaging for GTK4 dependencies and the
-  GNOME 51 runtime, and add headless GTK4 smoke tests (PR 790).
-* Fix AppStream metadata validation by merging duplicate provides and
-  removing a stray invisible character (PR 773).
-* Require whitespace before #tags extracted from the description field,
-  so URLs such as example.com/page#anchor are no longer treated as tags
-  (PR 755).
-* Automatically update the selected day/week/month/manual range when
-  the date changes (PR 763, issue 633).
-* Replace deprecated utcfromtimestamp calls with timezone-aware
-  datetime calls, and fix Python 3.12 invalid escape sequence warnings.
-* Add Georgian translation (PR 784), Arch Linux installation
-  instructions (PR 777), and remove the old window presentation
-  workaround that could cause timestamp overflows after long uptimes
-  (PR 778).
-* Change the default export filename (PR 788).
-* Small build, waf, Flatpak manifest and service-file cleanups
-  (PR 749).
-* Reject commas in the activity and category fields of the add/edit
-  activity window, where they produced an ambiguous cmdline that could
-  overwrite fields (issue 753).
-* Assign tags embedded in the description field (`#tag`) when editing the
-  description in the add/edit activity window, keeping the tags field and
-  cmdline consistent (issue 757).
-* Block entering commas in the activity and category fields of the
-  add/edit activity window and highlight legacy values containing commas
-  (issue 758).
-* Default new and cloned activities to the start date of the selected
-  overview range, and keep time-based entry on that day (issue 627).
-* Fix overview search matching the internal fact id by excluding it from
-  the full-text search index (issue 361).
 * Count each activity once across adjacent overview ranges, attributing it
   to its starting hamster day so activities crossing the day or month
   boundary are no longer double-counted (issue 779).
+* Fix overview search matching the internal fact id by excluding it from
+  the full-text search index (issue 361).
 * Fix overview fact-tree touchpad and wheel scrolling on Wayland by
   consuming smooth scroll deltas, while keeping keyboard PageUp/PageDown
   scrolling (PR 702).
 * Allow dragging on the day timeline in the add/edit activity window to
   select a time interval and fill the start and end time fields (issue 313).
+* Require whitespace before `#tags` extracted from the description field,
+  so URLs such as `example.com/page#anchor` are no longer treated as tags
+  (PR 755).
+* Reject commas in the activity and category fields, where they produced an
+  ambiguous cmdline that could overwrite fields (issues 753, 758).
+* Assign tags embedded in the description field (`#tag`) when editing the
+  description, keeping the tags field and cmdline consistent (issue 757).
+
+### Command line and export
+
+* Add `continue`, `resume`, and `resume --no-gap` command-line actions to
+  continue or restart tracking the last activity (PR 720).
+* Add a `--exit-all` command-line option that asks the running Hamster GUI
+  and background D-Bus services to quit without restarting anything; on
+  macOS it also stops the app bundle's private D-Bus session bus and starts
+  none if nothing is running (issue 746).
+* Update bash completion for the new commands and options, and register
+  the completion for `org.gnome.Hamster` as well as `hamster`.
+* Add JSON export support in the export dialog and via
+  `hamster export json`, with ISO 8601 timestamps, `null` end times for
+  running activities, and tags as a list (PR 617).
+* Make HTML reports self-contained and usable offline by removing the
+  jQuery and Google CDN dependencies (PR 792); the "Show template" link now
+  embeds the template as a download so it works outside Flatpak or when the
+  report is shared.
+* Change the default export filename to use ISO dates (PR 788).
+
+### macOS
+
+* Provide native macOS builds for Apple Silicon (macOS 27 or later) as
+  self-contained, ad-hoc-signed `Hamster-<version>-arm64.dmg` releases,
+  with build and Gatekeeper instructions in the documentation.
+* Follow the system light/dark appearance and language at launch, complete
+  the German localization, fix the Quit action, keep D-Bus services out of
+  the Dock, and keep the private D-Bus bus alive after the GUI exits.
+* Support running the CLI from the app bundle, including `--exit-all` and
+  bundled bash completion.
+
+### Packaging, build and CI
+
+* Update CI runners and Flatpak packaging for GTK4 dependencies and the
+  GNOME 51 runtime, and add headless GTK4 smoke tests (PR 790).
+* Allow running from a source checkout without an installed GSettings
+  schema; the schemas are compiled and `GSETTINGS_SCHEMA_DIR` is set
+  automatically (issue 745).
+* Fix AppStream metadata validation by merging duplicate `provides` and
+  removing a stray invisible character (PR 773).
 * Improve the Flatpak packaging and documentation: the upstream manifest
   mirrors Flathub's desktop/icon rename and D-Bus activation workaround,
   AppStream metadata now provides the D-Bus services and Python module and
@@ -80,10 +107,24 @@ Highlights:
   `--install-deps-from=flathub` for local Flatpak builds (issue 743). The
   Flatpak app ID remains `org.gnome.Hamster`; app-ID alignment (issue 725)
   is deferred under Flathub's rename policy.
-* Document the release process in docs/RELEASE.md (issue 608).
 * Automate publishing releases and the post-release reset, update CI
   action versions, install Flatpak runtime dependencies from Flathub in
   CI, and stop duplicate push/pull_request workflow runs (issue 744).
+* Add a justfile, Python 3.13 build compatibility, and small build, waf,
+  Flatpak manifest and service-file cleanups (PR 749).
+
+### Documentation, translations and project process
+
+* Document contribution guidelines and repository policies (issue 585).
+* Clarify the README installation flow: Flatpak from Flathub as the
+  recommended path, upgrade/migration advice separated from fresh
+  installs, and current GNOME Shell extension guidance (issue 660).
+* Add Arch Linux installation instructions (PR 777) and macOS build
+  instructions for MacPorts and Homebrew.
+* Document the release process in docs/RELEASE.md (issue 608).
+* Add Georgian translation (PR 784), complete/restore the German
+  translation including the macOS bundle (PR 822, PR 827, PR 829), and fix
+  translation template generation for GTK4 UI strings (issue 828).
 
 
 ## Changes in 3.0.3 (2023-11-19)
