@@ -3,6 +3,7 @@ import sys, os.path
 sys.path.insert(0, os.path.realpath(os.path.join(os.path.dirname(__file__), "../src")))
 
 import base64
+import json
 import re
 import tempfile
 import unittest
@@ -58,6 +59,81 @@ class TestHTMLReport(unittest.TestCase):
         self.assertIsNotNone(match)
         with open(os.path.join(runtime.data_dir, "report_template.html"), "r") as f:
             self.assertEqual(base64.b64decode(match.group(1)).decode("utf-8"), f.read())
+
+
+class TestJSONReport(unittest.TestCase):
+
+    def _facts(self):
+        return [
+            Fact(activity="work", category="cat",
+                 tags=["tag1", "tag2"], description="desc",
+                 start=dt.datetime(2020, 1, 15, 9, 0),
+                 end=dt.datetime(2020, 1, 15, 10, 0)),
+            Fact(activity="play", category=None, tags=[],
+                 start=dt.datetime(2020, 1, 15, 10, 30)),
+        ]
+
+    def test_json_output(self):
+        start = dt.date(2020, 1, 15)
+        end = dt.date(2020, 1, 16)
+        with tempfile.TemporaryDirectory() as tmpdir:
+            report_path = os.path.join(tmpdir, "report.json")
+            reports.simple(self._facts(), start, end, "json", report_path)
+            with open(report_path, "r") as f:
+                raw = f.read()
+
+        self.assertTrue(raw.endswith("\n"))
+        data = json.loads(raw)
+        self.assertEqual(len(data), 2)
+
+        first = data[0]
+        self.assertEqual(first["name"], "work")
+        self.assertEqual(first["start_time"], "2020-01-15T09:00:00")
+        self.assertEqual(first["end_time"], "2020-01-15T10:00:00")
+        self.assertEqual(first["duration_minutes"], 60)
+        self.assertEqual(first["category"], "cat")
+        self.assertEqual(first["description"], "desc")
+        self.assertEqual(first["tags"], ["tag1", "tag2"])
+
+        ongoing = data[1]
+        self.assertEqual(ongoing["name"], "play")
+        self.assertEqual(ongoing["start_time"], "2020-01-15T10:30:00")
+        self.assertIsNone(ongoing["end_time"])
+        self.assertEqual(ongoing["category"], _("Unsorted"))
+        self.assertEqual(ongoing["description"], "")
+        self.assertEqual(ongoing["tags"], [])
+
+
+class TestTSVDispatch(unittest.TestCase):
+
+    def test_tsv_is_not_html(self):
+        start = dt.date(2020, 1, 15)
+        end = dt.date(2020, 1, 16)
+        facts = [
+            Fact(activity="work", category="cat", tags=["tag1"],
+                 description="desc",
+                 start=dt.datetime(2020, 1, 15, 9, 0),
+                 end=dt.datetime(2020, 1, 15, 10, 0)),
+        ]
+        with tempfile.TemporaryDirectory() as tmpdir:
+            report_path = os.path.join(tmpdir, "report.tsv")
+            reports.simple(facts, start, end, "tsv", report_path)
+            with open(report_path, "r") as f:
+                raw = f.read()
+
+        self.assertNotIn("<html", raw.lower())
+        self.assertNotIn("<!doctype", raw.lower())
+        lines = raw.splitlines()
+        self.assertEqual(
+            lines[0].split("\t"),
+            ["activity", "start time", "end time", "duration minutes",
+             "category", "description", "tags"],
+        )
+        self.assertEqual(
+            lines[1].split("\t"),
+            ["work", "2020-01-15 09:00", "2020-01-15 10:00",
+             "60.0", "cat", "desc", "tag1"],
+        )
 
 
 if __name__ == "__main__":

@@ -73,6 +73,7 @@ class ReportChooserDialog(gobject.GObject):
             (_("Tab-Separated Values (TSV)"), "text/plain", ["*.tsv", "*.txt"], "tsv"),
             (_("XML"), "text/xml", ["*.xml"], "xml"),
             (_("iCal"), "text/calendar", ["*.ics"], "ical"),
+            (_("JSON"), "application/json", ["*.json"], "json"),
         ]:
             f = gtk.FileFilter()
             f.set_name(name)

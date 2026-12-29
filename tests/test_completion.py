@@ -34,7 +34,7 @@ if [ "${1-}" = "assist" ]; then
             case "${3-}" in
                 h*) printf '%s\\n' html ;;
                 t*) printf '%s\\n' tsv ;;
-                "") printf '%s\\n' html tsv xml ical ;;
+                "") printf '%s\\n' html tsv xml ical json ;;
             esac
             ;;
     esac
@@ -111,7 +111,7 @@ fi
     def test_export_completes_formats_only_for_first_argument(self):
         self.assertEqual(
             self.complete(["hamster", "export", ""]),
-            ["html", "tsv", "xml", "ical"],
+            ["html", "tsv", "xml", "ical", "json"],
         )
         self.assertEqual(self.complete(["hamster", "export", "h"]), ["html"])
         self.assertEqual(self.complete(["hamster", "export", "html", ""]), [])
@@ -147,7 +147,7 @@ fi
     def test_uses_invoked_command_for_helper_queries(self):
         self.assertEqual(
             self.complete(["org.gnome.Hamster", "export", ""]),
-            ["html", "tsv", "xml", "ical"],
+            ["html", "tsv", "xml", "ical", "json"],
         )
         self.assertEqual(
             self.log.read_text().splitlines(),

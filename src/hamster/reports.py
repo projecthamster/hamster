@@ -35,13 +35,7 @@ from hamster.lib import datetime as dt
 from hamster.lib.configuration import runtime
 from hamster.lib import stuff
 from hamster.lib.i18n import C_
-try:
-    import json
-except ImportError:
-    # fallback for python < 2.6
-    json_dumps = lambda s: s
-else:
-    json_dumps = json.dumps
+import json
 
 from calendar import timegm
 
@@ -53,7 +47,7 @@ def simple(facts, start_date, end_date, format, path = None):
 
     if format == "tsv":
         writer = TSVWriter(report_path)
-    if format == "json":
+    elif format == "json":
         writer = JSONWriter(report_path)
     elif format == "xml":
         writer = XMLWriter(report_path)
@@ -321,8 +315,8 @@ class HTMLWriter(ReportWriter):
 
             start_date = timegm(self.start_date.timetuple()),
             end_date = timegm(self.end_date.timetuple()),
-            facts = json_dumps([fact.as_dict() for fact in facts]).replace("</", "<\\/"),
-            date_facts = json_dumps(date_facts).replace("</", "<\\/"),
+            facts = json.dumps([fact.as_dict() for fact in facts]).replace("</", "<\\/"),
+            date_facts = json.dumps(date_facts).replace("</", "<\\/"),
 
             all_activities_rows = "\n".join(self.fact_rows)
         )
@@ -344,14 +338,14 @@ class JSONWriter(ReportWriter):
         self.activity_list.append(
             {
                 "name": fact.activity,
-                "start_time": str(fact.start_time),
-                "end_time": str(fact.end_time),
+                "start_time": fact.start_time.isoformat(),
+                "end_time": fact.end_time.isoformat() if fact.end_time else None,
                 "duration_minutes": stuff.duration_minutes(fact.delta),
                 "category": fact.category,
                 "description": fact.description,
-                "tags": ": ".join(fact.tags),
+                "tags": list(fact.tags),
             }
         )
 
     def _finish(self, facts):
-        self.file.write(json.dumps(self.activity_list))
+        self.file.write(json.dumps(self.activity_list, indent=2) + "\n")
