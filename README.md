@@ -359,7 +359,9 @@ hamster --exit-all
 With the Flatpak, use `flatpak run org.gnome.Hamster --exit-all`.
 
 This asks the GUI and services to quit without restarting anything. The next
-Hamster command re-activates the services on demand.
+Hamster command re-activates the services on demand. On macOS the app bundle
+also stops its private D-Bus session bus; if nothing is running, `--exit-all`
+starts no bus.
 
 ### Migrating
 

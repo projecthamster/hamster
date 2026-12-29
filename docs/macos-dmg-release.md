@@ -93,9 +93,10 @@ spikes):
 
 3. Start/reuse the private session bus (§4), then exec
    `Resources/python/bin/python3.12 Resources/bin/hamster overview`.
-4. On GUI exit: leave the private bus running for CLI use and reuse it on
-   the next launch; services auto-activate on demand, and
-   `hamster --exit-all` quits the GUI/services without stopping the bus.
+4. On normal GUI exit: leave the private bus running for CLI use and reuse
+   it on the next launch; services auto-activate on demand.
+   `hamster --exit-all` quits the GUI/services and stops the private bus;
+   with no live bus it exits without starting one.
 
 Pango uses the CoreText backend on Quartz — system fonts, no fontconfig
 or font files to bundle. librsvg is bundled for SVG icons.
@@ -114,9 +115,10 @@ from any MacPorts/brew bus:
   (it is a private bus), no launchd listen (plain unix socket).
 - `hamster-service` and `dconf-service` auto-activate via the bundled
   service files on demand. The launcher leaves the private bus running for
-  CLI use and reuses it on the next launch; `hamster --exit-all` quits the
-  GUI and services without stopping the bus. Crash leftovers are handled by
-  the stale-socket probe.
+  CLI use after a normal exit and reuses it on the next launch;
+  `hamster --exit-all` quits the GUI and services and stops the private
+  bus. If no private bus is alive, `--exit-all` exits without starting one.
+  Crash leftovers are handled by the stale-socket probe.
 - `XDG_RUNTIME_DIR` under `~/Library/Caches` keeps dconf shm on the
   internal disk — the slow-volume activation stall from macos.md §6
   cannot occur.
@@ -221,9 +223,9 @@ the same version. Tag `v<version>` triggers the release workflow.
 - Clean-room test: macOS 27 VM (or fresh user account) **without**
   MacPorts/Homebrew — mount DMG, drag to Applications, launch:
   overview renders, add/stop/list work, preferences persist across
-  restarts, export works, `hamster --exit-all` quits GUI/services while
-  the private bus stays up for CLI use, and a second launch reuses it
-  cleanly.
+  restarts, export works, `hamster --exit-all` quits GUI/services and stops
+  the private bus, running it with nothing active starts no bus, and a
+  second launch restarts cleanly.
 - `lipo -info` shows arm64 only; Info.plist minimum system version 27.0.
 - Unit suite passes inside the bundle environment (109 tests).
 
@@ -246,8 +248,8 @@ the same version. Tag `v<version>` triggers the release workflow.
 - **Notarization of libffi/Python**: entitlements above are the standard
   practice; spike early (M0) to avoid late surprises.
 - **Private-bus edge cases**: stale sockets after crashes, logout with
-  windows open — covered by the stale-socket probe and `hamster --exit-all`;
-  needs tests.
+  windows open — covered by the stale-socket probe and `hamster --exit-all`
+  (which stops the private bus); needs tests.
 - **Bundle size**: expect ~150–250 MB uncompressed, ~60–100 MB DMG.
   Icon pruning and stripped Python (`install_only_stripped`) reduce it.
 - **CI runner drift**: `xcode-27` label is new; pin image versions and
