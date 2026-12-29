@@ -12,7 +12,7 @@ now uses the GNOME 51 runtime.
   - Restored activity/category autocomplete and fixed theme and
     dark-theme colors. Autocompletion no longer adds duplicate spaces or
     corrupts trailing special characters, and hashtag suggestions work
-    again (PR 795).
+    again (PR 795, issue 765).
   - Reworked keyboard handling with Escape/Ctrl+W shortcuts, Ctrl+Q to
     close the window (PR 785), Enter-to-save from the cmdline, time fields
     and edit window, Delete/F2 in the tree, and Insert as an alternative
