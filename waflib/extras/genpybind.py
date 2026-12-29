@@ -1,5 +1,5 @@
 import os
-import pipes
+import shlex
 import subprocess
 import sys
 
@@ -17,7 +17,7 @@ from waflib.TaskGen import feature, before_method
 
 
 def join_args(args):
-    return " ".join(pipes.quote(arg) for arg in args)
+    return " ".join(shlex.quote(arg) for arg in args)
 
 
 def configure(cfg):

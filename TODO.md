@@ -12,6 +12,8 @@ its user-facing change to the `## Changes in 3.1.0` section in
 
 ## 2. User-facing fixes and v3.1 milestone
 
+- [ ] #776 — `StopOrRestartTracking` D-Bus method emits duplicate `FactsChanged` signals when restarting an activity; remove the redundant signal in `storage.py` and add a regression test.
+
 ## 3. Release and developer tooling
 
 - [ ] #725 — app IDs do not match; deferred: keep Flatpak ID `org.gnome.Hamster`, app-ID alignment with `org.gnome.Hamster.GUI` deferred because Flathub rejects renames that do not change the domain portion of the app ID; keep the Flathub desktop/icon rename workaround.
