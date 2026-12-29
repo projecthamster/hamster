@@ -59,6 +59,9 @@ Highlights:
   overview range, and keep time-based entry on that day (issue 627).
 * Fix overview search matching the internal fact id by excluding it from
   the full-text search index (issue 361).
+* Count each activity once across adjacent overview ranges, attributing it
+  to its starting hamster day so activities crossing the day or month
+  boundary are no longer double-counted (issue 779).
 * Fix overview fact-tree touchpad and wheel scrolling on Wayland by
   consuming smooth scroll deltas, while keeping keyboard PageUp/PageDown
   scrolling (PR 702).
