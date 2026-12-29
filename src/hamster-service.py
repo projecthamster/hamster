@@ -291,6 +291,29 @@ class Storage(db.Storage, dbus.service.Object):
         return self.stop_or_restart_tracking()
 
 
+    @dbus.service.method("org.gnome.Hamster", in_signature='b', out_signature='i')
+    def ResumeTracking(self, no_gap):
+        """Resumes the last activity as a new ongoing fact.
+
+        Args:
+            no_gap (bool): if True, start the new fact at the end_time of
+                           the previous fact; otherwise start it now.
+        Returns:
+            fact id (int), 0 means failure.
+        """
+        return self.resume_tracking(bool(no_gap))
+
+
+    @dbus.service.method("org.gnome.Hamster", out_signature='i')
+    def ContinueTracking(self):
+        """Continues tracking the last activity without a gap.
+
+        Returns:
+            fact id (int), 0 means failure.
+        """
+        return self.continue_tracking()
+
+
     @dbus.service.method("org.gnome.Hamster", in_signature='i')
     def RemoveFact(self, fact_id):
         """Remove fact from storage by it's ID"""

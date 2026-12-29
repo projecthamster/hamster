@@ -157,6 +157,40 @@ class Storage(object):
                 self.__touch_fact(facts[-1], end_time=dt.datetime.now())
             self.facts_changed()
 
+    def continue_tracking(self):
+        """Continues tracking the last activity.
+
+        Removes the end_time of the latest fact so it is tracked again
+        without a gap.
+
+        Returns:
+            fact id (int), 0 means failure.
+        """
+        facts = self.__get_todays_facts()
+        if facts and facts[-1].end_time is not None:
+            self.__continue_fact(facts[-1])
+            self.facts_changed()
+            return facts[-1].id
+        logger.warning("No activity to continue")
+        return 0
+
+    def resume_tracking(self, no_gap=False):
+        """Resumes the last activity as a new ongoing fact.
+
+        Args:
+            no_gap (bool): if True, start the new fact at the end_time of
+                           the previous fact; otherwise start it now.
+        Returns:
+            fact id (int), 0 means failure.
+        """
+        facts = self.__get_todays_facts()
+        if facts and facts[-1].end_time is not None:
+            start_time = facts[-1].end_time if no_gap else dt.datetime.now()
+            return self.add_fact(facts[-1].copy(start_time=start_time,
+                                                end_time=None))
+        logger.warning("No activity to resume")
+        return 0
+
 
     def remove_fact(self, fact_id):
         """Remove fact from storage by it's ID"""

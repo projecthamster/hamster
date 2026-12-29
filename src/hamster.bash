@@ -16,7 +16,7 @@ _hamster()
     prev="${COMP_WORDS[COMP_CWORD-1]}"
     _hamster_cmd="${COMP_WORDS[0]}"
 
-    opts="activities add about categories current edit export list overview preferences prefs search start stop track toggle version --exit-all --log --help -h"
+    opts="activities add about categories continue current edit export list overview preferences prefs resume search start stop track toggle version --exit-all --log --help -h"
 
     case "${prev}" in
         --log)
@@ -67,6 +67,11 @@ _hamster()
             export)
                 if [ "$arg_count" -eq 0 ]; then
                     _hamster_helper "assist" "export" "${cur}"
+                fi
+                ;;
+            resume)
+                if [ "$arg_count" -eq 0 ] && [ "$prev" != "--no-gap" ]; then
+                    COMPREPLY=( $(compgen -W "--no-gap" -- "${cur}") )
                 fi
                 ;;
         esac
