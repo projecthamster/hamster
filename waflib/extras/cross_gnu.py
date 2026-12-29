@@ -84,10 +84,7 @@ import os
 from waflib import Utils, Configure
 from waflib.Tools import ccroot, gcc
 
-try:
-	from shlex import quote
-except ImportError:
-	from pipes import quote
+from shlex import quote
 
 def get_chost_stuff(conf):
 	"""

@@ -17,7 +17,6 @@ its user-facing change to the `## Changes in 3.1.0` section in
 ## 3. Release and developer tooling
 
 - [ ] #725 — app IDs do not match; deferred: keep Flatpak ID `org.gnome.Hamster`, app-ID alignment with `org.gnome.Hamster.GUI` deferred because Flathub rejects renames that do not change the domain portion of the app ID; keep the Flathub desktop/icon rename workaround.
-- [ ] #767 — vendored waflib extras (`genpybind`, `cross_gnu`) import the removed `pipes` module; replace with `shlex.quote` or drop unused extras.
 
 ## 4. Documentation and project process
 

@@ -93,6 +93,8 @@ now uses the GNOME 51 runtime.
 
 ### Packaging, build and CI
 
+* Update the vendored waflib extras to use `shlex.quote` instead of the
+  removed `pipes` module so they import on Python 3.13 (issue 767).
 * Update CI runners and Flatpak packaging for GTK4 dependencies and the
   GNOME 51 runtime, and add headless GTK4 smoke tests (PR 790).
 * Allow running from a source checkout without an installed GSettings
