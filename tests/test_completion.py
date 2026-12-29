@@ -14,9 +14,10 @@ COMPLETION = ROOT / "src" / "hamster.bash"
 
 LOG_LEVELS = ["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
 COMMANDS = {
-    "activities", "add", "about", "categories", "current", "edit", "export",
-    "list", "overview", "preferences", "prefs", "search", "start", "stop",
-    "track", "toggle", "version", "--exit-all", "--log", "--help", "-h",
+    "activities", "add", "about", "categories", "continue", "current", "edit",
+    "export", "list", "overview", "preferences", "prefs", "resume", "search",
+    "start", "stop", "track", "toggle", "version", "--exit-all", "--log",
+    "--help", "-h",
 }
 
 FAKE_COMMAND = """#!/bin/sh
@@ -128,6 +129,15 @@ fi
             "Beta With Space",
         ])
         self.assertEqual(self.complete(["hamster", "start", "alpha", ""]), [])
+
+    def test_resume_completes_no_gap_for_first_argument_only(self):
+        self.assertEqual(self.complete(["hamster", "resume", ""]), ["--no-gap"])
+        self.assertEqual(
+            self.complete(["hamster", "resume", "--n"]), ["--no-gap"])
+        self.assertEqual(
+            self.complete(["hamster", "resume", "--no-gap", ""]), [])
+        self.assertEqual(self.complete(["hamster", "continue", ""]), [])
+        self.assertEqual(self.complete(["hamster", "continue", "--"]), [])
 
     def test_no_argument_completion_after_simple_commands(self):
         self.assertEqual(self.complete(["hamster", "current", ""]), [])

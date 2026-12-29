@@ -217,6 +217,22 @@ class Storage(gobject.GObject):
         """Stop or restart tracking last activity."""
         return self.conn.StopOrRestartTracking(0)
 
+    def resume_tracking(self, no_gap=False):
+        """Resume the last activity as a new ongoing fact.
+
+        Returns:
+            fact id (int), 0 means failure.
+        """
+        return self.conn.ResumeTracking(bool(no_gap))
+
+    def continue_tracking(self):
+        """Continue the last activity without a gap.
+
+        Returns:
+            fact id (int), 0 means failure.
+        """
+        return self.conn.ContinueTracking()
+
     def remove_fact(self, fact_id):
         "delete fact from database"
         self.conn.RemoveFact(fact_id)

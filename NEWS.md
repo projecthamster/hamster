@@ -16,6 +16,8 @@ Highlights:
   and background D-Bus services to quit without restarting anything; on
   macOS it also stops the app bundle's private D-Bus session bus and starts
   none if nothing is running (issue 746).
+* Add `continue`, `resume`, and `resume --no-gap` command-line actions to
+  continue or restart tracking the last activity (PR 720).
 * Allow marking the day selected in the overview as the start or end of a
   manual activity range from the date range popup (issue 77).
 * Show the full activity/category/tag name and duration as a tooltip when

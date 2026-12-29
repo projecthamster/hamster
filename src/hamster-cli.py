@@ -283,6 +283,24 @@ class HamsterCli(object):
         self.storage.stop_tracking()
 
 
+    def resume(self, *args):
+        '''Resume the last activity.'''
+        unknown_args = [arg for arg in args if arg != "--no-gap"]
+        assert not unknown_args, "unknown options: {}".format(unknown_args)
+        no_gap = "--no-gap" in args
+        id_ = self.storage.resume_tracking(no_gap)
+        if not id_:
+            print(_("No activity to resume"))
+
+
+    def continue_(self, *args):
+        '''Continue the last activity.'''
+        assert not args, "unknown options: {}".format(args)
+        id_ = self.storage.continue_tracking()
+        if not id_:
+            print(_("No activity to continue"))
+
+
     def export(self, *args):
         args = args or []
         export_format, start_time, end_time = "html", None, None
@@ -442,6 +460,9 @@ if __name__ == '__main__':
 Actions:
     * add [activity [start-time [end-time]]]: Add an activity
     * stop: Stop tracking current activity.
+    * resume [--no-gap]: Restart tracking the last activity from now.
+      With --no-gap, start at the previous end time to avoid a gap
+    * continue: Continue tracking the last activity by removing its end time
     * list [start-date [end-date]]: List activities
     * search [terms] [start-date [end-date]]: List activities matching a search
       term
@@ -516,6 +537,8 @@ Example usage:
 
     if args.action in ("start", "track"):
         action = "add"  # alias
+    elif args.action == "continue":
+        action = "continue_"  # alias, continue is a keyword
     elif args.action == "prefs":
         # for backward compatibility
         action = "preferences"
