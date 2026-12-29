@@ -155,7 +155,7 @@ class Storage(object):
                                              end_time = None))
             else:
                 self.__touch_fact(facts[-1], end_time=dt.datetime.now())
-            self.facts_changed()
+                self.facts_changed()
 
     def continue_tracking(self):
         """Continues tracking the last activity.

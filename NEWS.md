@@ -60,6 +60,8 @@ now uses the GNOME 51 runtime.
   ambiguous cmdline that could overwrite fields (issues 753, 758).
 * Assign tags embedded in the description field (`#tag`) when editing the
   description, keeping the tags field and cmdline consistent (issue 757).
+* Avoid emitting a duplicate `FactsChanged` D-Bus signal when restarting an
+  activity (issue 776).
 
 ### Command line and export
 
