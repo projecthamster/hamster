@@ -37,6 +37,20 @@ To invoke Hamster from the command line, use:
 flatpak run org.gnome.Hamster [args...]
 ```
 
+Flatpak does not register shell completion on the host. With `bash-completion`
+installed, register the bundled completion for Flatpak's exported
+`org.gnome.Hamster` command (and `hamster`) with:
+
+```bash
+mkdir -p ~/.local/share/bash-completion/completions
+flatpak run --command=cat org.gnome.Hamster \
+    /app/share/bash-completion/completions/hamster.bash \
+    > ~/.local/share/bash-completion/completions/org.gnome.Hamster
+```
+
+The Flatpak `exports/bin` directory must be on your `PATH` for the
+`org.gnome.Hamster` command to be available.
+
 ### Install from packages
 
 #### Debian and Ubuntu
@@ -114,6 +128,17 @@ ln -s ~/Applications/Hamster.app/Contents/MacOS/Hamster ~/.local/bin/hamster
 No admin rights are required; `/usr/local/bin` with `sudo` works too (adjust
 the app path if it is not in `~/Applications`). The GUI and CLI share the same
 private bus and data.
+
+Bash completion is bundled inside the app at
+`Contents/Resources/share/bash-completion/completions/hamster.bash` but is not
+registered automatically. With `bash-completion` installed (the stock macOS
+Bash does not load it), link it into the user completion directory:
+
+```bash
+mkdir -p ~/.local/share/bash-completion/completions
+ln -sf ~/Applications/Hamster.app/Contents/Resources/share/bash-completion/completions/hamster.bash \
+    ~/.local/share/bash-completion/completions/hamster
+```
 
 Hamster uses the same data locations as a source install:
 `~/.local/share/hamster/hamster.db` (database), `~/.config/dconf/user`

@@ -4,7 +4,7 @@ _hamster_helper()
 {
     local IFS=$'\n'
     COMPREPLY+=( $(
-        hamster "$@" 2>/dev/null ) )
+        "$_hamster_cmd" "$@" 2>/dev/null ) )
 }
 
 _hamster()
@@ -13,6 +13,7 @@ _hamster()
     COMPREPLY=()
     cur="${COMP_WORDS[COMP_CWORD]}"
     prev="${COMP_WORDS[COMP_CWORD-1]}"
+    _hamster_cmd="${COMP_WORDS[0]}"
 
     #
     #  The basic options we'll complete.
@@ -35,4 +36,4 @@ _hamster()
    COMPREPLY=($(compgen -W "${opts}" -- ${cur}))
    return 0
 }
-complete -F _hamster hamster
+complete -F _hamster hamster org.gnome.Hamster
