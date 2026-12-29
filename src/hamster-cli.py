@@ -51,6 +51,7 @@ from hamster.overview import Overview
 from hamster.preferences import PreferencesEditor
 from hamster.lib import default_logger, i18n, stuff
 from hamster.lib import datetime as dt
+from hamster.lib.dbus import quit_running_instances
 from hamster.lib.fact import Fact
 
 
@@ -452,6 +453,8 @@ Actions:
 
     * overview / preferences / add / about: launch specific window
 
+    * --exit-all: Quit running Hamster GUI and background services
+
     * version: Show the Hamster version
 
 Time formats:
@@ -489,6 +492,8 @@ Example usage:
                         choices=('DEBUG', 'INFO', 'WARNING', 'ERROR', 'CRITICAL'),
                         default='WARNING',
                         help="Set the logging level (default: %(default)s)")
+    parser.add_argument("--exit-all", action="store_true",
+                        help="Quit running Hamster GUI and background services")
     parser.add_argument("action", nargs="?", default="overview")
     parser.add_argument('action_args', nargs=argparse.REMAINDER, default=[])
 
@@ -501,6 +506,13 @@ Example usage:
 
     if not hamster.installed:
         logger.info("Running in devel mode")
+
+    if args.exit_all:
+        failed = quit_running_instances()
+        if failed:
+            logger.error("Failed to quit: %s", ", ".join(failed))
+            sys.exit(1)
+        sys.exit(0)
 
     if args.action in ("start", "track"):
         action = "add"  # alias

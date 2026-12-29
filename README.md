@@ -266,11 +266,8 @@ if only python files are changed
 (*deeper changes such as the migration to gsettings require a new install*)
 the changes can be quickly tested by
 ```
-# either
-pgrep -af hamster
-# and kill them one by one
-# or be bold and kill all processes with "hamster" in their command line
-pkill -ef hamster
+# stop any running Hamster GUI and background services
+python3 src/hamster-cli.py --exit-all
 python3 src/hamster-service.py &
 python3 src/hamster-cli.py
 ```
@@ -350,20 +347,19 @@ ls --reverse -clt ~/.local/share/hamster*/*.db
 Backup the last file in the list.
 
 
-### Kill hamster daemons
+### Stop hamster daemons
 
-When trying a different version, make sure to kill the running daemons:
+When trying a different version, make sure to stop the running Hamster GUI
+and background services:
 
 ```bash
-# either step-by-step, totally safe
-pkill -f hamster-service
-pkill -f hamster-windows-service
-# check (should be empty)
-pgrep -af hamster
-
-# or be bold and kill them all at once:
-pkill -ef hamster
+hamster --exit-all
 ```
+
+With the Flatpak, use `flatpak run org.gnome.Hamster --exit-all`.
+
+This asks the GUI and services to quit without restarting anything. The next
+Hamster command re-activates the services on demand.
 
 ### Migrating
 

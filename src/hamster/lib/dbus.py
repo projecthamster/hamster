@@ -3,6 +3,7 @@ import dbus
 from dbus.mainloop.glib import DBusGMainLoop as DBusMainLoop
 from json import dumps, loads
 from calendar import timegm
+import time
 from hamster.lib import datetime as dt
 from hamster.lib.fact import Fact
 
@@ -69,6 +70,64 @@ def to_dbus_range(range):
 
     # no default_day, to always output in the same format
     return range.format(default_day=None)
+
+
+# services
+
+GUI_BUS_NAME = "org.gnome.Hamster.GUI"
+STORAGE_BUS_NAME = "org.gnome.Hamster"
+WINDOW_SERVER_BUS_NAME = "org.gnome.Hamster.WindowServer"
+
+
+def quit_running_instances(timeout=5, bus=None):
+    """Ask the running Hamster GUI and background services to quit.
+
+    Only contacts bus names that currently have an owner, so absent
+    services are not D-Bus-activated. Return a sorted list of bus names
+    still owned after timeout seconds (empty on success or if none were
+    running).
+    """
+    if bus is None:
+        bus = dbus.SessionBus()
+
+    targets = (
+        (GUI_BUS_NAME, "/org/gnome/Hamster/GUI", "gui"),
+        (STORAGE_BUS_NAME, "/org/gnome/Hamster", "storage"),
+        (WINDOW_SERVER_BUS_NAME, "/org/gnome/Hamster/WindowServer", "window"),
+    )
+
+    asked = []
+    for name, path, kind in targets:
+        if not bus.name_has_owner(name):
+            continue
+        asked.append(name)
+        try:
+            obj = bus.get_object(name, path)
+            if kind == "gui":
+                obj.Activate(
+                    "quit",
+                    dbus.Array([], signature="v"),
+                    dbus.Dictionary({}, signature="sv"),
+                    dbus_interface="org.gtk.Actions",
+                )
+            else:
+                # Both background services expose Quit on this interface.
+                obj.Quit(dbus_interface=STORAGE_BUS_NAME)
+        except dbus.DBusException:
+            # Keep asking the other targets to quit.
+            pass
+
+    if not asked:
+        return []
+
+    deadline = time.monotonic() + timeout
+    while True:
+        remaining = [name for name in asked if bus.name_has_owner(name)]
+        if not remaining:
+            return []
+        if time.monotonic() >= deadline:
+            return sorted(remaining)
+        time.sleep(0.1)
 
 
 # Legacy functions:

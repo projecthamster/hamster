@@ -93,12 +93,14 @@ spikes):
 
 3. Start/reuse the private session bus (§4), then exec
    `Resources/python/bin/python3.12 Resources/bin/hamster overview`.
-4. On GUI exit: stop hamster-service and the private bus (trap/monitor).
+4. On GUI exit: leave the private bus running for CLI use and reuse it on
+   the next launch; services auto-activate on demand, and
+   `hamster --exit-all` quits the GUI/services without stopping the bus.
 
 Pango uses the CoreText backend on Quartz — system fonts, no fontconfig
 or font files to bundle. librsvg is bundled for SVG icons.
 
-## 4. D-Bus strategy: private session bus per app run
+## 4. D-Bus strategy: persistent private session bus
 
 The bundle ships `dbus-daemon` and runs its **own** session bus, isolated
 from any MacPorts/brew bus:
@@ -111,8 +113,10 @@ from any MacPorts/brew bus:
 - `session.conf`: `<servicedir>` inside the bundle, default-allow policy
   (it is a private bus), no launchd listen (plain unix socket).
 - `hamster-service` and `dconf-service` auto-activate via the bundled
-  service files; the launcher kills the bus on exit (which ends the
-  services). Crash leftovers are handled by the stale-socket probe.
+  service files on demand. The launcher leaves the private bus running for
+  CLI use and reuses it on the next launch; `hamster --exit-all` quits the
+  GUI and services without stopping the bus. Crash leftovers are handled by
+  the stale-socket probe.
 - `XDG_RUNTIME_DIR` under `~/Library/Caches` keeps dconf shm on the
   internal disk — the slow-volume activation stall from macos.md §6
   cannot occur.
@@ -217,8 +221,9 @@ the same version. Tag `v<version>` triggers the release workflow.
 - Clean-room test: macOS 27 VM (or fresh user account) **without**
   MacPorts/Homebrew — mount DMG, drag to Applications, launch:
   overview renders, add/stop/list work, preferences persist across
-  restarts, export works, quit leaves no daemons behind, second launch
-  reuses/restarts cleanly.
+  restarts, export works, `hamster --exit-all` quits GUI/services while
+  the private bus stays up for CLI use, and a second launch reuses it
+  cleanly.
 - `lipo -info` shows arm64 only; Info.plist minimum system version 27.0.
 - Unit suite passes inside the bundle environment (109 tests).
 
@@ -241,7 +246,8 @@ the same version. Tag `v<version>` triggers the release workflow.
 - **Notarization of libffi/Python**: entitlements above are the standard
   practice; spike early (M0) to avoid late surprises.
 - **Private-bus edge cases**: stale sockets after crashes, logout with
-  windows open — covered by probe-and-replace + exit traps; needs tests.
+  windows open — covered by the stale-socket probe and `hamster --exit-all`;
+  needs tests.
 - **Bundle size**: expect ~150–250 MB uncompressed, ~60–100 MB DMG.
   Icon pruning and stripped Python (`install_only_stripped`) reduce it.
 - **CI runner drift**: `xcode-27` label is new; pin image versions and
