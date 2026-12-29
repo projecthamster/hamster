@@ -138,6 +138,45 @@ class ResumeContinueTestCase(unittest.TestCase):
         self.assertEqual(storage.continue_tracking(), 0)
         self.assertEqual(len(storage.get_todays_facts()), 0)
 
+    def test_stop_or_restart_restart_emits_single_facts_changed(self):
+        storage = self.open_storage()
+        original_id = self.add_ended_fact(storage)
+
+        with patch.object(storage, "facts_changed") as facts_changed:
+            storage.stop_or_restart_tracking()
+
+        self.assertEqual(facts_changed.call_count, 1)
+        facts = storage.get_todays_facts()
+        self.assertEqual(len(facts), 2)
+        last_fact = facts[-1]
+        original_fact = storage.get_fact(original_id)
+        self.assertGreater(last_fact.id, original_id)
+        self.assertEqual(last_fact.start_time, NOW)
+        self.assertIsNone(last_fact.end_time)
+        self.assertEqual(original_fact.end_time, FACT_END)
+
+    def test_stop_or_restart_stop_emits_single_facts_changed(self):
+        storage = self.open_storage()
+        fact_id = self.add_ongoing_fact(storage)
+
+        with patch.object(storage, "facts_changed") as facts_changed:
+            storage.stop_or_restart_tracking()
+
+        self.assertEqual(facts_changed.call_count, 1)
+        facts = storage.get_todays_facts()
+        self.assertEqual(len(facts), 1)
+        self.assertEqual(facts[0].id, fact_id)
+        self.assertEqual(facts[0].end_time, NOW)
+
+    def test_stop_or_restart_without_facts_emits_no_signal(self):
+        storage = self.open_storage()
+
+        with patch.object(storage, "facts_changed") as facts_changed:
+            storage.stop_or_restart_tracking()
+
+        self.assertEqual(facts_changed.call_count, 0)
+        self.assertEqual(len(storage.get_todays_facts()), 0)
+
     def test_continue_with_ongoing_fact_returns_zero(self):
         storage = self.open_storage()
         self.add_ended_fact(storage)
