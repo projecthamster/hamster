@@ -157,8 +157,9 @@ class Storage(db.Storage, dbus.service.Object):
         Returns:
             fact id (int), 0 means failure.
 
-        Note: see datetime.fromtimestamp documentation
-              for the precise meaning of timestamps.
+        Note: Timestamps are local wall-clock time encoded as if it were UTC
+              (`calendar.timegm(local_datetime.timetuple())`), NOT
+              `datetime.timestamp()`. 0 means now.
         """
         fact = Fact.parse(fact_str)
 
@@ -278,7 +279,13 @@ class Storage(db.Storage, dbus.service.Object):
 
     @dbus.service.method("org.gnome.Hamster", in_signature='i')
     def StopTracking(self, end_time):
-        """Stops tracking the current activity"""
+        """Stops tracking the current activity.
+
+        end_time (int) is the local wall-clock time encoded as if it were UTC,
+        `calendar.timegm(local_datetime.timetuple())`, NOT
+        `datetime.timestamp()`. 0 means now (recommended for scripts). An end
+        time before the start raises an error and leaves the activity running.
+        """
         end_time = end_time or None
         if end_time:
             end_time = dt.datetime.fromtimestamp(end_time, tz=dt.timezone.utc).replace(tzinfo=None)

@@ -25,10 +25,10 @@ now uses the GNOME 51 runtime.
 * Make overview date/time columns independent of locale and font, resolve
   the Arabic locale to `ar_EG`, and make first-day-of-week lookup robust
   across locales and platforms (issue 756, PR 816).
-* Replace deprecated `utcfromtimestamp` calls with timezone-aware datetime
-  calls, fix Python 3.12 invalid escape sequence warnings, and remove the
-  old window presentation workaround that could cause timestamp overflows
-  after long uptimes (PR 778).
+* Replace deprecated `utcfromtimestamp` calls without changing behavior, and
+  fix Python 3.12 invalid escape sequence warnings (PR 786).
+* Remove the old window presentation workaround that could cause timestamp
+  overflows after long uptimes (PR 778).
 
 ### Overview and activity entry
 
@@ -79,6 +79,10 @@ now uses the GNOME 51 runtime.
   embeds the template as a download so it works outside Flatpak or when the
   report is shared.
 * Change the default export filename to use ISO dates (PR 788).
+* The `StopTracking` D-Bus method no longer deletes the running activity when
+  the given end time is before its start; it returns an error instead. The
+  timestamp format (local wall-clock time encoded as UTC, 0 for now) is now
+  documented (issue 775).
 
 ### macOS
 

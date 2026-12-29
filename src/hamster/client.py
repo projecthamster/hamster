@@ -210,8 +210,8 @@ class Storage(gobject.GObject):
     def stop_tracking(self, end_time = None):
         """Stop tracking current activity. end_time can be passed in if the
         activity should have other end time than the current moment"""
-        end_time = timegm((end_time or dt.datetime.now()).timetuple())
-        return self.conn.StopTracking(end_time)
+        dbus_end_time = timegm(end_time.timetuple()) if end_time else 0
+        return self.conn.StopTracking(dbus_end_time)
 
     def stop_or_restart_tracking(self):
         """Stop or restart tracking last activity."""

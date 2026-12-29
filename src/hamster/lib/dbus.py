@@ -16,6 +16,8 @@ from hamster.lib.fact import Fact
 
 
 # dates
+# Integer timestamps are local wall-clock time encoded as if it were UTC
+# (timegm(local_naive.timetuple())), not Unix time; 0 means now.
 
 def from_dbus_date(dbus_date):
     """Convert D-Bus timestamp (seconds since epoch) to date."""
