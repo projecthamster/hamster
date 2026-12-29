@@ -20,12 +20,13 @@ from hamster.lib.fact import Fact
 # (timegm(local_naive.timetuple())), not Unix time; 0 means now.
 
 def from_dbus_date(dbus_date):
-    """Convert D-Bus timestamp (seconds since epoch) to date."""
-    return dt.date.fromtimestamp(dbus_date) if dbus_date else None
+    """Convert D-Bus date (local wall-clock time encoded as if UTC) to date."""
+    return dt.datetime.fromtimestamp(
+        dbus_date, tz=dt.timezone.utc).date() if dbus_date else None
 
 
 def to_dbus_date(date):
-    """Convert date to D-Bus timestamp (seconds since epoch)."""
+    """Convert date to D-Bus date (local wall-clock time encoded as if UTC)."""
     return timegm(date.timetuple()) if date else 0
 
 

@@ -1,4 +1,4 @@
-import sys, os.path
+import os, sys, os.path, time
 # a convoluted line to add hamster module to absolute path
 sys.path.insert(0, os.path.realpath(os.path.join(os.path.dirname(__file__), "../src")))
 
@@ -15,6 +15,8 @@ from hamster.lib.dbus import (
     from_dbus_fact,
     from_dbus_fact_json,
     from_dbus_range,
+    from_dbus_date,
+    to_dbus_date,
     )
 from hamster.lib.fact import Fact
 from hamster.lib.parsing import get_tags_from_description
@@ -603,6 +605,24 @@ class TestDBus(unittest.TestCase):
         dbus_range = to_dbus_range(range)
         return_range = from_dbus_range(dbus_range)
         self.assertEqual(return_range, range)
+
+    def test_date_round_trip_timezones(self):
+        original_tz = os.environ.get("TZ")
+        try:
+            for tz in ("UTC", "Europe/Berlin", "America/New_York"):
+                with self.subTest(tz=tz):
+                    os.environ["TZ"] = tz
+                    time.tzset()
+                    date = pdt.date(2024, 1, 15)
+                    self.assertEqual(from_dbus_date(to_dbus_date(date)), date)
+                    self.assertEqual(to_dbus_date(None), 0)
+                    self.assertIsNone(from_dbus_date(0))
+        finally:
+            if original_tz is None:
+                os.environ.pop("TZ", None)
+            else:
+                os.environ["TZ"] = original_tz
+            time.tzset()
 
 
 class TestLocaleFirstWeekday(unittest.TestCase):

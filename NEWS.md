@@ -82,7 +82,8 @@ now uses the GNOME 51 runtime.
 * The `StopTracking` D-Bus method no longer deletes the running activity when
   the given end time is before its start; it returns an error instead. The
   timestamp format (local wall-clock time encoded as UTC, 0 for now) is now
-  documented (issue 775).
+  documented (issue 775). D-Bus date conversion for `CheckFact` hint messages
+  now round-trips correctly in non-UTC timezones (issue 775).
 
 ### macOS
 
