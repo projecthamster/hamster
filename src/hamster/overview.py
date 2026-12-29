@@ -671,12 +671,14 @@ class Overview(Controller):
         search_active = self.header_bar.search_button.get_active()
         search = "" if not search_active else self.filter_entry.get_text()
         search = "%s*" % search if search else "" # search anywhere
-        self.facts = self.storage.get_facts(start, end, search_terms=search)
+        matches = self.storage.get_facts(start, end, search_terms=search)
+        # Storage returns overlaps. Group each fact by its starting hamster day.
+        self.facts = [fact for fact in matches if start <= fact.date <= end]
         self.fact_tree.set_facts(self.facts, scroll_to_top=scroll_to_top)
         self.update_range_pick_selected_day()
         self.totals.set_facts(self.facts)
         self.header_bar.stop_button.set_sensitive(
-            self.facts and not self.facts[-1].end_time)
+            bool(matches) and not matches[-1].end_time)
 
     def update_range_pick_selected_day(self):
         fact = self.fact_tree.current_fact
