@@ -368,6 +368,45 @@ bus_alive() {
         org.freedesktop.DBus.ListNames >/dev/null 2>&1
 }
 
+stop_private_bus() {
+    pid=""
+    if [ -f "$BUS_PIDFILE" ]; then
+        pid=$(head -n 1 "$BUS_PIDFILE" 2>/dev/null | tr -dc '0-9')
+    fi
+    if [ -z "$pid" ] || ! /bin/ps -ww -p "$pid" -o command= 2>/dev/null \
+            | grep -Fq "$RUNTIME/dbus-1/session.conf"; then
+        # PID file missing or stale: locate the private daemon by its
+        # unique runtime config path.
+        pid=$(/bin/ps -axww -o pid=,command= 2>/dev/null \
+            | awk -v cfg="$RUNTIME/dbus-1/session.conf" '
+                index($0, "dbus-daemon") && index($0, cfg) { print $1; exit }')
+    fi
+    if [ -n "$pid" ]; then
+        kill "$pid" 2>/dev/null || true
+        i=0
+        while kill -0 "$pid" 2>/dev/null && [ "$i" -lt 50 ]; do
+            sleep 0.1
+            i=$((i + 1))
+        done
+        kill -9 "$pid" 2>/dev/null || true
+    fi
+    rm -f "$BUS_SOCKET" "$BUS_PIDFILE"
+}
+
+IS_EXIT_ALL=0
+for _arg in "$@"; do
+    if [ "$_arg" = "--exit-all" ]; then
+        IS_EXIT_ALL=1
+    fi
+done
+
+if [ "$IS_EXIT_ALL" = 1 ] && ! bus_alive; then
+    # Nothing is running on the private bus, so there is no Hamster
+    # instance to stop: exit without starting dbus-daemon.
+    rm -f "$BUS_SOCKET" "$BUS_PIDFILE"
+    exit 0
+fi
+
 BUS_PID=""
 
 if bus_alive; then
@@ -391,7 +430,9 @@ fi
 # The bus is deliberately left running when the launcher exits: closing the
 # overview must not take down the D-Bus services, so CLI commands keep
 # working without the GUI.  The next launch reuses the live bus; after a
-# reboot the stale socket fails bus_alive and is replaced.
+# reboot the stale socket fails bus_alive and is replaced.  `--exit-all` is
+# the exception: after the CLI quits the GUI and services, stop the private
+# bus too.
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
@@ -400,6 +441,11 @@ if [ "$#" -eq 0 ]; then
 fi
 
 "$CONTENTS/MacOS/python3.12" "$RES/bin/hamster" "$@"
+status=$?
+if [ "$IS_EXIT_ALL" = 1 ]; then
+    stop_private_bus
+fi
+exit "$status"
 """
 
 

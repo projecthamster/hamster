@@ -97,12 +97,9 @@ class Storage(gobject.GObject):
                         This is sometimes used during bisections,
                         but generally calls for trouble.
 
-                        Remember to kill hamster daemons after any version change
+                        Remember to stop hamster daemons after any version change
                         (this is safe):
-                        pkill -f hamster-service
-                        pkill -f hamster-windows-service
-                        see also:
-                        https://github.com/projecthamster/hamster#kill-hamster-daemons
+                        hamster --exit-all
                     """.format(server_version, client_version)
                     )
                 )
