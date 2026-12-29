@@ -139,9 +139,17 @@ class Storage(object):
         return result
 
     def stop_tracking(self, end_time):
-        """Stops tracking the current activity"""
+        """Stop tracking the current activity.
+
+        end_time (datetime): local end time, or None for now.
+        Raise FactError if end_time is before the start of the activity.
+        """
         facts = self.__get_todays_facts()
         if facts and not facts[-1].end_time:
+            if end_time and end_time < facts[-1].start_time:
+                raise FactError(
+                    "End time {} is before the start time {}"
+                    " of the current activity".format(end_time, facts[-1].start_time))
             self.__touch_fact(facts[-1], end_time)
             self.facts_changed()
 
