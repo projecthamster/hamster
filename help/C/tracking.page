@@ -39,12 +39,12 @@
 For more sophisticated tracking try to caption your activity in one or two
 words ("tree house", "project x", or similar) and use that caption in the
 <gui>activity</gui> field.
-Use the <gui>category</gui> to describe the activity in it's wider context -
+Use the <gui>category</gui> to describe the activity in its wider context -
 is it private or work, or something else?
 Finally, use <gui>tags</gui> to describe your actual action - is it reading
 or constructing, writing or painting.
 </p>
-<p>This approach will alow you to see how much reading you have done through
+<p>This approach will allow you to see how much reading you have done through
 all your projects (by tag), how much time you have spent in your hobbies
 (by category), and how much time of all your work in project x you have spent
 analysing (by activity and tag)
@@ -56,9 +56,9 @@ analysing (by activity and tag)
 
 <list>
     <item><p>Name activities so that they can be easily distinguished from each
-    other. Activity name is also the only information that appears in the
-    panel.  Will you be able to determine what you are working on just
-    by looking at the activity name?
+    other. Activity name is also the only information shown by the optional
+    GNOME Shell extension. Will you be able to determine what you are working
+    on just by looking at the activity name?
     </p></item>
 
     <item><p>Keep your list of categories small (say, 3 to 7) and pick ones that

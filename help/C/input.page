@@ -30,11 +30,12 @@
     description.</p>
 </note>
 
-<p>Note that you can embed single-word tags in the description just by
-prepending a hash to any word. Note that sequences of alphanumeric
-characters that start with a digit are not considered as words so if you
-use <code>Fix bug #123</code> as your description, the hash will be kept
-and there will be no supplementary tag named <code>123</code>.</p>
+<p>Note that you can embed single-word tags in the description by
+preceding a word with whitespace and a hash mark (for example
+<code>doing some #reviews</code>). Tags extracted this way must start
+with a letter; sequences starting with a digit are not treated as tags,
+so <code>Fix bug #123</code> keeps the hash as plain text, and URLs such
+as <code>example.com/page#anchor</code> are not treated as tags.</p>
 
 <p>
     A few examples:
@@ -61,8 +62,8 @@ and there will be no supplementary tag named <code>123</code>.</p>
     <code>Hamster@Software, doing some #reviews of pull requests</code>
     <code>Hamster@Software, doing some reviews of pull requests, #reviews</code>
     <p>
-	Those two syntaxes are equivalent. Single word tags can be embedded in the
-	description (except on the first word).
+	Those two syntaxes are equivalent. Single-word tags can be embedded in the
+	description when preceded by whitespace (so not on the first word).
     </p>
 </example>
 
@@ -88,7 +89,7 @@ and there will be no supplementary tag named <code>123</code>.</p>
             with a dot (<code>hh.mm</code>) or just the 4 digits (<code>hhmm</code>).</p>
         </item>
         <item>
-            <p>Date can be specified in ISO format (YYYY-MM-DD), e.g. `2019-12-24 19:00`. Otherwise, the time belongs to the current hamster day or, in the gui, to the day selected in the timeline.</p>
+            <p>Date can be specified in ISO format (YYYY-MM-DD), e.g. `2019-12-24 19:00`. Otherwise, the time belongs to the current hamster day or, in the overview, to the start date of the selected range.</p>
         </item>
     </list>
 </note>

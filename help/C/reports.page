@@ -8,11 +8,12 @@
 <title>Report and export</title>
 
 <p>
-    Apart from the HTML format that is offered by default 
-    in the <guiseq><gui>Header bar</gui><gui>Tools icon</gui><gui>Export...</gui></guiseq>
+    Apart from the HTML format that is offered by default
+    in the <guiseq><gui>Header bar</gui><gui>Menu</gui><gui>Export...</gui></guiseq>
     dialog, the format drop-down allows you to choose
     TSV (Tab Separated Values, good for spreadsheets), XML, iCal, and JSON
-    formats.
+    formats. HTML reports are self-contained and work offline, and include a
+    downloadable copy of the template used to generate them.
 </p>
 
 <p>
