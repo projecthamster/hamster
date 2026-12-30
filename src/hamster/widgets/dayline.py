@@ -269,9 +269,9 @@ class DayLine(graphics.Scene):
             "selected": graphics.widget_fg_color(self),
         }
         success, c = style.lookup_color("theme_bg_color")
-        colors["normal_bg"] = c if success else gdk.RGBA(1, 1, 1, 1)
+        colors["normal_bg"] = c if success else graphics.rgba(1, 1, 1, 1)
         success, c = style.lookup_color("theme_selected_bg_color")
-        colors["selected_bg"] = c if success else gdk.RGBA(0.2, 0.4, 0.8, 1)
+        colors["selected_bg"] = c if success else graphics.rgba(0.2, 0.4, 0.8, 1)
 
         bottom = self.plot_area.y + self.plot_area.height
 

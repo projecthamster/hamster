@@ -63,6 +63,21 @@ def widget_fg_color(widget):
     return widget.get_style_context().get_color()
 
 
+def rgba(red=0.0, green=0.0, blue=0.0, alpha=1.0):
+    """Build a Gdk.RGBA using property assignment.
+
+    Gdk.RGBA() constructor arguments are ignored by recent PyGObject
+    versions (gtk.boxed types only support the no-argument constructor
+    idiom), so set the fields explicitly.
+    """
+    color = gdk.RGBA()
+    color.red = red
+    color.green = green
+    color.blue = blue
+    color.alpha = alpha
+    return color
+
+
 class ColorUtils(object):
     hex_color_normal = re.compile("#([a-fA-F0-9]{2})([a-fA-F0-9]{2})([a-fA-F0-9]{2})")
     hex_color_short = re.compile("#([a-fA-F0-9])([a-fA-F0-9])([a-fA-F0-9])")
@@ -119,7 +134,7 @@ class ColorUtils(object):
     def gdk(self, color):
         """returns gdk.RGBA object of the given color"""
         c = self.parse(color)
-        return gdk.RGBA(red=c[0], green=c[1], blue=c[2], alpha=1.0)
+        return rgba(c[0], c[1], c[2], 1.0)
 
     def hex(self, color):
         if isinstance(color, gdk.RGBA):
@@ -169,7 +184,7 @@ class ColorUtils(object):
         g = (1 - xb) * ca.green + xb * cb.green
         b = (1 - xb) * ca.blue + xb * cb.blue
         a = (1 - xb) * ca.alpha + xb * cb.alpha
-        return gdk.RGBA(red=r, green=g, blue=b, alpha=a)
+        return rgba(r, g, b, a)
 
 Colors = ColorUtils() # this is a static class, so an instance will do
 

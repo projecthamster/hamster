@@ -796,6 +796,24 @@ class TestDayLineDrag(unittest.TestCase):
         self.assertFalse(controller._updating_from_dayline)
         self.assertEqual(controller.calls, ["validate", "cmdline"])
 
+    def test_rgba_helpers_create_opaque_colors(self):
+        from hamster.lib import graphics
+
+        white = graphics.rgba(1, 1, 1, 1)
+        black = graphics.rgba(0, 0, 0, 1)
+        self.assertEqual((white.red, white.green, white.blue, white.alpha),
+                         (1, 1, 1, 1))
+        mixed = graphics.Colors.mix(white, black, 0.5)
+        self.assertAlmostEqual(mixed.red, 0.5)
+        self.assertAlmostEqual(mixed.green, 0.5)
+        self.assertAlmostEqual(mixed.blue, 0.5)
+        self.assertEqual(mixed.alpha, 1)
+        parsed = graphics.Colors.gdk("#ff8000")
+        self.assertEqual(parsed.red, 1)
+        self.assertAlmostEqual(parsed.green, 0x80 / 255)
+        self.assertEqual(parsed.blue, 0)
+        self.assertEqual(parsed.alpha, 1)
+
 
 if __name__ == '__main__':
     unittest.main()

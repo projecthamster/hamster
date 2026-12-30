@@ -470,7 +470,7 @@ class Totals(graphics.Scene):
         self.tag_chart.label_color = color
         success, bg_color = self.get_style_context().lookup_color("theme_bg_color")
         if not success:
-            bg_color = gdk.RGBA(1, 1, 1, 1)
+            bg_color = graphics.rgba(1, 1, 1, 1)
         bar_color = self.colors.mix(bg_color, color, 0.6)
         self.activities_chart.bar_color = bar_color
         self.categories_chart.bar_color = bar_color
