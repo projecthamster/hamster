@@ -22,6 +22,9 @@ now uses the GNOME 51 runtime.
     preference icons, the day timeline and various runtime and layout
     regressions.
 * Fix the application Quit action, which previously did nothing.
+* Fix mixed theme colors (date column background, category labels and stats
+  bars) on PyGObject versions where `Gdk.RGBA` constructor arguments are
+  ignored.
 * Make overview date/time columns independent of locale and font, resolve
   the Arabic locale to `ar_EG`, and make first-day-of-week lookup robust
   across locales and platforms (issue 756, PR 816).
