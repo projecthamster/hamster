@@ -10,7 +10,9 @@
 <p>
     The totals sorted by activities, categories or tags
     are accessible by clicking the main <gui>Totals area</gui>
-    at the bottom of the overview.
+    at the bottom of the overview. Click it again to collapse the detailed
+    charts. Drag the divider above the totals to resize the stats area, and
+    scroll within it when there are many entries.
 </p>
 
 </page>

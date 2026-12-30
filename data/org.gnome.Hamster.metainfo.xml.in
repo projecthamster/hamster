@@ -22,8 +22,8 @@
       <li>Fast and easy data entry with autocompletion of recent activities</li>
       <li>Flexible grouping with @categories and #tags</li>
       <li>Day, week, month or custom views with tallies by groups</li>
-      <li>Generation of html reports (can be customized)</li>
-      <li>Data export in text, xml, tsv and json formats</li>
+      <li>Generation of HTML reports (can be customized)</li>
+      <li>Data export in HTML, TSV, XML, iCal and JSON formats</li>
     </ul>
   </description>
 

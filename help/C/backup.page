@@ -15,6 +15,12 @@
 </p>
 <note style="info">
     <p>
+        For a Flatpak installation the database is stored at
+        <file>~/.var/app/org.gnome.Hamster/data/hamster/hamster.db</file>.
+    </p>
+</note>
+<note style="info">
+    <p>
         For viewing contents of the database we can suggest using the
         <link href="https://sqlitebrowser.org/"><app>DB Browser for SQLite (DB4S)</app></link>.
     </p>

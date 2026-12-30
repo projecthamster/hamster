@@ -27,6 +27,8 @@ list, respectively, and select the activity.</p>
 <p><key>PageDown</key>/<key>PageUp</key>: Navigate the activity list if longer
 than one page.</p>
 
+<p><key>Ctrl</key>+<key>F</key>: Open the search box to filter the overview activities.</p>
+
 <p><key>Ctrl</key>+<key>N</key>: Create a New activity from scratch.</p>
 
 <p><key>Ctrl</key>+<key>R</key>: Resume an existing activity.
@@ -39,7 +41,8 @@ If an existing activity is selected,
 it will be resumed (same as <key>Ctrl</key>+<key>R</key>),
 otherwise, new from stratch (same as <key>Ctrl</key>+<key>N</key>).</p>
 
-
+<p><key>Insert</key>: Alternative to <key>Ctrl</key>+<key>+</key> for adding an
+activity or resuming the selected one.</p>
 
 <p><key>Ctrl</key>+<key>Space</key>: Stop tracking the ongoing activity, if
 any. Otherwise restart tracking the last activity. Useful for toggling tracking on and off.</p>
@@ -48,6 +51,15 @@ any. Otherwise restart tracking the last activity. Useful for toggling tracking 
 click.</p>
 
 <p><key>Delete</key>: Delete the selected activity if any.</p>
+
+<p><key>Escape</key>, <key>Ctrl</key>+<key>W</key>, or <key>Ctrl</key>+<key>Q</key>:
+Close the overview window.</p>
+
+<p>In the add/edit activity window, <key>Escape</key> or <key>Ctrl</key>+<key>W</key>
+closes the window, and <key>Return</key> in the command entry or time fields
+saves the activity. In the tracking settings window, <key>Escape</key> or
+<key>Ctrl</key>+<key>W</key> closes the window; in the activity and category
+lists, <key>Delete</key> removes the selected entry and <key>F2</key> edits it.</p>
 
 <note style="info">
     <title>More Ctrl combinations</title>

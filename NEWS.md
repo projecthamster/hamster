@@ -137,6 +137,8 @@ now uses the GNOME 51 runtime.
 * Add Georgian translation (PR 784), complete/restore the German
   translation including the macOS bundle (PR 822, PR 827, PR 829), and fix
   translation template generation for GTK4 UI strings (issue 828).
+* Update the built-in help for the current keyboard shortcuts, tag parsing,
+  Flatpak backup path, overview statistics and export menu.
 
 
 ## Changes in 3.0.3 (2023-11-19)
