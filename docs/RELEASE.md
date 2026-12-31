@@ -183,13 +183,14 @@ The release workflow (`.github/workflows/release.yml`) runs jobs `check` ->
   `--prerelease` and skip the reset rehearsal.
 - `bundle`: checks the version compiled into the tree matches the tag,
   builds the Flatpak, verifies the version compiled into `defs.py`, runs
-  the sandbox test suite, exports `Hamster-X.Y.Z.flatpak`, tries to
-  install it and uploads the `release-bundle` artifact. For tags it also
-  creates the source archive and checksum and uploads the `release-source`
-  artifact.
+  the sandbox test suite, exports `Hamster-X.Y.Z.flatpak` with its
+  `.sha256` checksum, tries to install it and uploads the `release-bundle`
+  artifact. For tags it also creates the source archive and checksum and
+  uploads the `release-source` artifact.
 - `publish`: for a tag push (or dispatch with `dry_run=false`), creates
   the GitHub release for the tag with the NEWS section as notes and the
-  bundle, source tarball and checksum attached. Prerelease tags create a
+  bundle, its checksum, the source tarball and its checksum attached.
+  Prerelease tags create a
   GitHub prerelease (and mark an existing release as prerelease on rerun).
   A maintainer who wants to edit the notes first can prepare a draft
   release for that tag by hand; the workflow then only attaches missing

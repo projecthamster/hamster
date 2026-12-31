@@ -149,6 +149,7 @@ jobs:
         run: |
           mkdir -p dist
           flatpak build-bundle --runtime-repo=https://flathub.org/repo/flathub.flatpakrepo build/flatpak/repo "dist/Hamster-$VERSION.flatpak" org.gnome.Hamster
+          (cd dist && sha256sum "Hamster-$VERSION.flatpak" > "Hamster-$VERSION.flatpak.sha256")
           flatpak --user -y install "dist/Hamster-$VERSION.flatpak"
       - name: Create source tarball
         if: github.ref_type == 'tag'
@@ -157,7 +158,7 @@ jobs:
           git archive --format=tar --prefix="hamster-$VERSION/" "$GITHUB_SHA" | gzip -n > "dist/hamster-$VERSION.tar.gz"
           (cd dist && sha256sum "hamster-$VERSION.tar.gz" > "hamster-$VERSION.tar.gz.sha256")
       - uses: actions/upload-artifact@v7
-        with: { name: release-bundle, path: dist/*.flatpak, if-no-files-found: error, overwrite: true }
+        with: { name: release-bundle, path: dist/*.flatpak*, if-no-files-found: error, overwrite: true }
       - uses: actions/upload-artifact@v7
         if: github.ref_type == 'tag'
         with: { name: release-source, path: "dist/hamster-${{ needs.check.outputs.version }}.tar.gz*", if-no-files-found: error, overwrite: true }
@@ -172,6 +173,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       BUNDLE: dist/Hamster-${{ needs.check.outputs.version }}.flatpak
+      BUNDLE_SHA: dist/Hamster-${{ needs.check.outputs.version }}.flatpak.sha256
       TARBALL: dist/hamster-${{ needs.check.outputs.version }}.tar.gz
       PRERELEASE: ${{ needs.check.outputs.prerelease }}
     steps:
@@ -183,7 +185,7 @@ jobs:
         with: { name: release-source, path: dist }
       - name: Create release
         run: |
-          files=("$BUNDLE" "$TARBALL" "$TARBALL.sha256")
+          files=("$BUNDLE" "$BUNDLE_SHA" "$TARBALL" "$TARBALL.sha256")
           for file in "${files[@]}"; do test -f "$file"; done
           TAG=$GITHUB_REF_NAME
           if existing=$(gh release view "$TAG" --json assets --jq '.assets[].name'); then
