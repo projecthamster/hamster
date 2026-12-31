@@ -34,6 +34,8 @@ jobs:
     runs-on: xcode-27
     outputs:
       version: ${{ steps.version.outputs.version }}
+      metadata_version: ${{ steps.version.outputs.metadata_version }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
     env:
       HOMEBREW_NO_AUTO_UPDATE: "1"
       HOMEBREW_NO_INSTALL_CLEANUP: "1"
@@ -52,27 +54,48 @@ jobs:
         env:
           INPUT_VERSION: ${{ inputs.version }}
         run: |
+          prerelease=false
           if [ "$GITHUB_REF_TYPE" = tag ]; then
             tag=$GITHUB_REF_NAME
-            [[ "$tag" =~ ^v[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] || {
-              echo "::error::$tag is not a final release tag"; exit 1; }
-            version=${tag#v}
+            if [[ "$tag" =~ ^v[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]; then
+              version=${tag#v}
+              metadata_version=$version
+            elif [[ "$tag" =~ ^v([0-9]+\.[0-9]+(\.[0-9]+)?)-(alpha|beta|rc)[0-9]*$ ]]; then
+              version=${tag#v}
+              metadata_version=${BASH_REMATCH[1]}
+              if [[ "$metadata_version" =~ ^[0-9]+\.[0-9]+$ ]]; then
+                metadata_version+=.0
+              fi
+              prerelease=true
+            else
+              echo "::error::$tag is not a release or prerelease tag"; exit 1
+            fi
           else
             version=${INPUT_VERSION:-3.0.3-dev}
+            metadata_version=$version
           fi
           case "$version" in
             ''|v*|*[[:space:]]*|*/*|*:*)
               echo "::error::invalid version '$version'"; exit 1 ;;
           esac
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "metadata_version=$metadata_version" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
           echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "METADATA_VERSION=$metadata_version" >> "$GITHUB_ENV"
+          echo "PRERELEASE=$prerelease" >> "$GITHUB_ENV"
 
       - name: Put Homebrew on PATH
         run: echo "$(brew --prefix)/bin" >> "$GITHUB_PATH"
 
       - name: Check release metadata
         if: github.ref_type == 'tag'
-        run: python3 maintenance/release.py check "$VERSION"
+        run: |
+          if [ "$PRERELEASE" = true ]; then
+            python3 maintenance/release.py --prerelease --tag-version "$VERSION" check "$METADATA_VERSION"
+          else
+            python3 maintenance/release.py --tag-version "$VERSION" check "$METADATA_VERSION"
+          fi
 
       - name: Cache Homebrew downloads
         uses: actions/cache@v6
@@ -212,6 +235,8 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       VERSION: ${{ needs.bundle.outputs.version }}
+      METADATA_VERSION: ${{ needs.bundle.outputs.metadata_version }}
+      PRERELEASE: ${{ needs.bundle.outputs.prerelease }}
       TAG: ${{ github.ref_name }}
     steps:
       - uses: actions/checkout@v7
@@ -224,7 +249,11 @@ jobs:
 
       - name: Prepare release notes
         run: |
-          python3 maintenance/release.py notes "$VERSION" > "$RUNNER_TEMP/notes.md"
+          if [ "$PRERELEASE" = true ]; then
+            python3 maintenance/release.py --prerelease notes "$METADATA_VERSION" > "$RUNNER_TEMP/notes.md"
+          else
+            python3 maintenance/release.py notes "$METADATA_VERSION" > "$RUNNER_TEMP/notes.md"
+          fi
           cat > "$RUNNER_TEMP/gatekeeper.md" <<'EOF'
           ## Installing `Hamster.dmg` (macOS 27+, Apple Silicon)
 
@@ -252,14 +281,21 @@ jobs:
                   "dist/Hamster-$VERSION-arm64.dmg.sha256")
           for asset in "${assets[@]}"; do test -f "$asset"; done
           if ! gh release view "$TAG" >/dev/null 2>&1; then
-            if ! out=$(gh release create "$TAG" --verify-tag --title "$TAG" \
-                         --notes-file "$RUNNER_TEMP/release-body.md" 2>&1); then
+            create_args=(--verify-tag --title "$TAG"
+                         --notes-file "$RUNNER_TEMP/release-body.md")
+            if [ "$PRERELEASE" = true ]; then
+              create_args+=(--prerelease)
+            fi
+            if ! out=$(gh release create "$TAG" "${create_args[@]}" 2>&1); then
               # The flatpak release workflow may have created it concurrently.
               if ! gh release view "$TAG" >/dev/null 2>&1; then
                 printf '%s\n' "$out" >&2
                 exit 1
               fi
             fi
+          fi
+          if [ "$PRERELEASE" = true ]; then
+            gh release edit "$TAG" --prerelease
           fi
           existing=$(gh release view "$TAG" --json assets --jq '.assets[].name')
           for asset in "${assets[@]}"; do

@@ -156,29 +156,50 @@ release with the NEWS section and the bundle. Lightweight or unsigned tags
 are rejected by the workflow. A signed tag that GitHub cannot verify (for
 example `v3.0.3`, reported as `unknown_key`) only produces a warning.
 
+Prerelease tags are also supported: `vX.Y-rcN`, `vX.Y.Z-rcN`,
+`vX.Y-betaN`/`vX.Y-beta`, and `vX.Y-alphaN`/`vX.Y-alpha` (for example
+`v3.1-rc1`). The artifact and tag version is the tag without `v` (for
+example `3.1-rc1`), and `src/hamster/VERSION` must carry that same version
+so source tarballs and distro builds report it. NEWS is checked against
+the base release version (for example `3.1.0`). For prerelease tags the
+workflow accepts an undated `## Changes in X.Y.Z (unreleased)` heading,
+marks the GitHub release as a prerelease, and skips the post-release reset
+PR.
+
+The `bundle` job also creates `hamster-X.Y.Z.tar.gz` (a `git archive` of
+the tagged commit with top-level directory `hamster-X.Y.Z/`) and its
+`.sha256` checksum, mirroring the GitHub tag archive. `publish` attaches
+both as convenience assets.
+
 ### 2.3 Build the artifact and publish the GitHub release
 
 The release workflow (`.github/workflows/release.yml`) runs jobs `check` ->
 `bundle` -> `publish` -> `reset`:
 
 - `check`: parses the mode, verifies the signed annotated tag, extracts
-  the NEWS section into the `release-notes` artifact and rehearses the
-  reset (checking the second run is idempotent).
+  the NEWS section into the `release-notes` artifact and, for final
+  releases, rehearses the reset (checking the second run is idempotent).
+  Prerelease tags check and extract notes for the base version with
+  `--prerelease` and skip the reset rehearsal.
 - `bundle`: checks the version compiled into the tree matches the tag,
   builds the Flatpak, verifies the version compiled into `defs.py`, runs
   the sandbox test suite, exports `Hamster-X.Y.Z.flatpak`, tries to
-  install it and uploads the `release-bundle` artifact.
+  install it and uploads the `release-bundle` artifact. For tags it also
+  creates the source archive and checksum and uploads the `release-source`
+  artifact.
 - `publish`: for a tag push (or dispatch with `dry_run=false`), creates
   the GitHub release for the tag with the NEWS section as notes and the
-  bundle attached. A maintainer who wants to edit the notes first can
-  prepare a draft release for that tag by hand; the workflow then only
-  attaches a missing bundle and leaves the release (and its notes) as-is.
-- `reset`: proposes the post-release reset PR (see 2.4).
+  bundle, source tarball and checksum attached. Prerelease tags create a
+  GitHub prerelease (and mark an existing release as prerelease on rerun).
+  A maintainer who wants to edit the notes first can prepare a draft
+  release for that tag by hand; the workflow then only attaches missing
+  assets and leaves the release (and its notes) as-is.
+- `reset`: proposes the post-release reset PR (see 2.4) for final
+  releases; prerelease tags skip this job.
 
 Pull requests touching the workflow or release script, and dispatches with
 `dry_run=true`, run only `check` and `bundle`; `publish` and `reset` are
-skipped. Release candidates (`vX.Y.ZrcN`) are rejected by the workflow and
-must be published by hand.
+skipped.
 
 Recovery if a run fails:
 
@@ -202,10 +223,11 @@ Recovery if a run fails:
 
 ### 2.4 Post-release reset
 
-After the release is published, the workflow's `reset` job checks out
+After a final release is published, the workflow's `reset` job checks out
 `master`, resets `NEWS.md` and `src/hamster/VERSION` on branch
 `release-reset-X.Y.Z`, and opens a pull request titled "Prepare tree for
-development again". Review and merge that PR:
+development again". Prerelease tags do not run this job. Review and merge
+that PR:
 
 - It prepends `## Unreleased changes` at the top of `NEWS.md` and sets
   `src/hamster/VERSION` back to `unreleased` (no trailing newline).

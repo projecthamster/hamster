@@ -87,6 +87,48 @@ class ReleaseTestCase(unittest.TestCase):
         result = self.run_release('notes', '3.1.0')
         self.assert_error(result, 'undated')
 
+    def test_prerelease_accepts_unreleased_section(self):
+        self.write_files(
+            '## Changes in 3.1.0 (unreleased)\n\nBody.\n', '3.1.0')
+        check = self.run_release('check', '3.1.0', '--prerelease')
+        self.assertEqual(check.returncode, 0, check.stderr)
+        notes = self.run_release('notes', '3.1.0', '--prerelease')
+        self.assertEqual(notes.returncode, 0, notes.stderr)
+        self.assertEqual(notes.stdout, 'Body.\n')
+
+    def test_prerelease_still_requires_dated_or_unreleased_heading(self):
+        self.write_files('## Changes in 3.1.0\n\nBody.\n', '3.1.0')
+        result = self.run_release('notes', '3.1.0', '--prerelease')
+        self.assert_error(result, 'undated')
+
+    def test_prerelease_check_still_requires_matching_version(self):
+        self.write_files(
+            '## Changes in 3.1.0 (unreleased)\n\nBody.\n', '3.1.0')
+        result = self.run_release('check', '3.0.3', '--prerelease')
+        self.assert_error(result, 'no section')
+
+    def test_prerelease_check_uses_tag_version_for_version_file(self):
+        self.write_files(
+            '## Changes in 3.1.0 (unreleased)\n\nBody.\n', '3.1-rc1')
+        result = self.run_release(
+            'check', '3.1.0', '--prerelease', '--tag-version', '3.1-rc1')
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+        self.write_files(
+            '## Changes in 3.1.0 (unreleased)\n\nBody.\n', '3.1.0')
+        result = self.run_release(
+            'check', '3.1.0', '--prerelease', '--tag-version', '3.1-rc1')
+        self.assert_error(result, 'VERSION')
+
+    def test_tag_version_rejected_for_notes_and_reset(self):
+        self.write_files(NEWS, '3.1.0')
+        result = self.run_release(
+            'notes', '3.1.0', '--tag-version', '3.1.0')
+        self.assertEqual(result.returncode, 2)
+        result = self.run_release(
+            'reset', '3.1.0', '--tag-version', '3.1.0')
+        self.assertEqual(result.returncode, 2)
+
     def test_duplicate_section(self):
         news = ('## Changes in 3.1.0 (2026-01-15)\n\nOne.\n\n'
                 '## Changes in 3.1.0 (2026-01-16)\n\nTwo.\n')

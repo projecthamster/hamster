@@ -3,9 +3,15 @@
 
 Usage:
 
-    python3 maintenance/release.py [--root DIR] {check,notes,reset} VERSION
+    python3 maintenance/release.py [--root DIR] [--prerelease]
+        [--tag-version TAG_VERSION] {check,notes,reset} VERSION
 
 VERSION is the release version without the leading "v".
+
+For prerelease tags, `--prerelease` lets `check` and `notes` accept an
+undated "## Changes in VERSION (unreleased)" NEWS section. `--tag-version`
+makes `check` compare src/hamster/VERSION against the tag version instead
+of VERSION.
 
 Exit codes: 0 success or nothing to do; 1 precondition failed (nothing is
 written); 2 usage error.
@@ -74,9 +80,11 @@ def trim_blank_lines(lines):
     return lines[start:end]
 
 
-def find_section(text, version):
+def find_section(text, version, allow_unreleased=False):
     """Return (heading_index, raw_body) for the NEWS section of version."""
     strict = dated_heading_re(version)
+    unreleased = re.compile(
+        r'^## Changes in ' + re.escape(version) + r' \(unreleased\)\s*$')
     candidate = re.compile(
         r'^## Changes in ' + re.escape(version) + r'(?:$|[ \t(])')
     lines = text.splitlines(keepends=True)
@@ -86,22 +94,28 @@ def find_section(text, version):
         if not candidate.match(body):
             continue
         matched = strict.match(body)
-        matches.append((index, matched.group(1) if matched else None))
+        matches.append((
+            index,
+            matched.group(1) if matched else None,
+            bool(unreleased.match(body)),
+        ))
     if not matches:
         raise ReleaseError(
             f'no section "## Changes in {version} (YYYY-MM-DD)" in {NEWS}')
     if len(matches) > 1:
         raise ReleaseError(
             f'more than one NEWS.md heading for version {version}')
-    index, datestr = matches[0]
+    index, datestr, is_unreleased = matches[0]
     if datestr is None:
-        raise ReleaseError(
-            f'NEWS.md section for {version} is undated or "(unreleased)"')
-    try:
-        date.fromisoformat(datestr)
-    except ValueError:
-        raise ReleaseError(
-            f'NEWS.md section for {version} has invalid date {datestr!r}')
+        if not (allow_unreleased and is_unreleased):
+            raise ReleaseError(
+                f'NEWS.md section for {version} is undated or "(unreleased)"')
+    else:
+        try:
+            date.fromisoformat(datestr)
+        except ValueError:
+            raise ReleaseError(
+                f'NEWS.md section for {version} has invalid date {datestr!r}')
     end = len(lines)
     for other in range(index + 1, len(lines)):
         if lines[other].startswith('## '):
@@ -110,9 +124,10 @@ def find_section(text, version):
     return index, ''.join(lines[index + 1:end])
 
 
-def extract_notes(text, version, require_first=False):
+def extract_notes(text, version, require_first=False, allow_unreleased=False):
     lines = text.splitlines(keepends=True)
-    index, body = find_section(text, version)
+    index, body = find_section(
+        text, version, allow_unreleased=allow_unreleased)
     if require_first:
         first = next(
             (i for i, line in enumerate(lines) if line.startswith('## ')),
@@ -129,19 +144,21 @@ def extract_notes(text, version, require_first=False):
     return notes
 
 
-def cmd_check(root, version):
+def cmd_check(root, version, prerelease=False, tag_version=None):
     news = read_text(root / NEWS)
-    extract_notes(news, version, require_first=True)
+    extract_notes(
+        news, version, require_first=True, allow_unreleased=prerelease)
+    expected = tag_version or version
     version_text = read_text(root / VERSION_FILE)
-    if version_text.strip() != version:
+    if version_text.strip() != expected:
         raise ReleaseError(
             f'{VERSION_FILE} is {version_text.strip()!r}, '
-            f'expected {version!r}')
+            f'expected {expected!r}')
 
 
-def cmd_notes(root, version):
+def cmd_notes(root, version, prerelease=False):
     news = read_text(root / NEWS)
-    notes = extract_notes(news, version)
+    notes = extract_notes(news, version, allow_unreleased=prerelease)
     sys.stdout.write(notes)
 
 
@@ -196,6 +213,12 @@ def main(argv=None):
     parser.add_argument(
         '--root', default=None,
         help='repository root (default: parent of maintenance/)')
+    parser.add_argument(
+        '--prerelease', action='store_true',
+        help='accept an undated "(unreleased)" NEWS heading')
+    parser.add_argument(
+        '--tag-version', type=_version_arg, default=None,
+        help='expected src/hamster/VERSION (default: VERSION)')
     parser.add_argument('command', choices=['check', 'notes', 'reset'])
     parser.add_argument(
         'version', type=_version_arg,
@@ -209,9 +232,17 @@ def main(argv=None):
 
     try:
         if args.command == 'check':
-            cmd_check(root, args.version)
+            cmd_check(
+                root, args.version, prerelease=args.prerelease,
+                tag_version=args.tag_version)
         elif args.command == 'notes':
-            cmd_notes(root, args.version)
+            if args.tag_version:
+                parser.error('--tag-version is only valid with check')
+            cmd_notes(root, args.version, prerelease=args.prerelease)
+        elif args.prerelease or args.tag_version:
+            parser.error(
+                '--prerelease and --tag-version are only valid with '
+                'check and notes')
         else:
             cmd_reset(root, args.version)
     except ReleaseError as exc:

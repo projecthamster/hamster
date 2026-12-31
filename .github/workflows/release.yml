@@ -31,6 +31,8 @@ jobs:
     runs-on: ubuntu-22.04   # system Python 3.10
     outputs:
       version: ${{ steps.mode.outputs.version }}
+      metadata_version: ${{ steps.mode.outputs.metadata_version }}
+      prerelease: ${{ steps.mode.outputs.prerelease }}
       publish: ${{ steps.mode.outputs.publish }}
     steps:
       - uses: actions/checkout@v7
@@ -42,17 +44,32 @@ jobs:
           DRY_RUN: ${{ inputs.dry_run }}     # empty except for dispatch
         run: |
           publish=false
+          prerelease=false
           if [ "$GITHUB_REF_TYPE" = tag ]; then
-            [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] || {
-              echo "::error::$GITHUB_REF_NAME is not a final release tag"; exit 1; }
-            version=${GITHUB_REF_NAME#v}
+            tag=$GITHUB_REF_NAME
+            if [[ "$tag" =~ ^v[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]; then
+              version=${tag#v}
+              metadata_version=$version
+            elif [[ "$tag" =~ ^v([0-9]+\.[0-9]+(\.[0-9]+)?)-(alpha|beta|rc)[0-9]*$ ]]; then
+              version=${tag#v}
+              metadata_version=${BASH_REMATCH[1]}
+              if [[ "$metadata_version" =~ ^[0-9]+\.[0-9]+$ ]]; then
+                metadata_version+=.0
+              fi
+              prerelease=true
+            else
+              echo "::error::$tag is not a release or prerelease tag"; exit 1
+            fi
             if [ "$EVENT" = push ] || [ "$DRY_RUN" = false ]; then publish=true; fi
           else
             [ "$DRY_RUN" != false ] || {
               echo "::error::Publishing requires --ref <tag>"; exit 1; }
             version=0.0.0
+            metadata_version=0.0.0
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "metadata_version=$metadata_version" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
           echo "publish=$publish" >> "$GITHUB_OUTPUT"
       - name: Check that the tag is signed
         if: github.ref_type == 'tag'
@@ -80,12 +97,20 @@ jobs:
           sed -i '1s/.*/## Changes in 0.0.0 (2000-01-01)\n\n* Release dry run./' NEWS.md
           printf 0.0.0 > src/hamster/VERSION
       - name: Extract notes and rehearse the reset
-        env: { VERSION: "${{ steps.mode.outputs.version }}" }
+        env:
+          VERSION: ${{ steps.mode.outputs.metadata_version }}
+          TAG_VERSION: ${{ steps.mode.outputs.version }}
+          PRERELEASE: ${{ steps.mode.outputs.prerelease }}
         run: |
-          python3 maintenance/release.py check "$VERSION"
-          python3 maintenance/release.py notes "$VERSION" > notes.md
-          python3 maintenance/release.py reset "$VERSION"
-          python3 maintenance/release.py reset "$VERSION"   # must be idempotent
+          if [ "$PRERELEASE" = true ]; then
+            python3 maintenance/release.py --prerelease --tag-version "$TAG_VERSION" check "$VERSION"
+            python3 maintenance/release.py --prerelease notes "$VERSION" > notes.md
+          else
+            python3 maintenance/release.py --tag-version "$TAG_VERSION" check "$VERSION"
+            python3 maintenance/release.py notes "$VERSION" > notes.md
+            python3 maintenance/release.py reset "$VERSION"
+            python3 maintenance/release.py reset "$VERSION"   # must be idempotent
+          fi
           git diff -- NEWS.md src/hamster/VERSION
           cat notes.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
@@ -125,8 +150,17 @@ jobs:
           mkdir -p dist
           flatpak build-bundle --runtime-repo=https://flathub.org/repo/flathub.flatpakrepo build/flatpak/repo "dist/Hamster-$VERSION.flatpak" org.gnome.Hamster
           flatpak --user -y install "dist/Hamster-$VERSION.flatpak"
+      - name: Create source tarball
+        if: github.ref_type == 'tag'
+        run: |
+          mkdir -p dist
+          git archive --format=tar --prefix="hamster-$VERSION/" "$GITHUB_SHA" | gzip -n > "dist/hamster-$VERSION.tar.gz"
+          (cd dist && sha256sum "hamster-$VERSION.tar.gz" > "hamster-$VERSION.tar.gz.sha256")
       - uses: actions/upload-artifact@v7
         with: { name: release-bundle, path: dist/*.flatpak, if-no-files-found: error, overwrite: true }
+      - uses: actions/upload-artifact@v7
+        if: github.ref_type == 'tag'
+        with: { name: release-source, path: "dist/hamster-${{ needs.check.outputs.version }}.tar.gz*", if-no-files-found: error, overwrite: true }
 
   publish:
     name: Publish the GitHub release
@@ -138,31 +172,47 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       BUNDLE: dist/Hamster-${{ needs.check.outputs.version }}.flatpak
+      TARBALL: dist/hamster-${{ needs.check.outputs.version }}.tar.gz
+      PRERELEASE: ${{ needs.check.outputs.prerelease }}
     steps:
       - uses: actions/download-artifact@v8
         with: { name: release-notes, path: . }
       - uses: actions/download-artifact@v8
         with: { name: release-bundle, path: dist }
+      - uses: actions/download-artifact@v8
+        with: { name: release-source, path: dist }
       - name: Create release
         run: |
-          test -f "$BUNDLE"
+          files=("$BUNDLE" "$TARBALL" "$TARBALL.sha256")
+          for file in "${files[@]}"; do test -f "$file"; done
           TAG=$GITHUB_REF_NAME
-          if assets=$(gh release view "$TAG" --json assets --jq '.assets[].name'); then
-            # Rerun, or a draft prepared by hand: only add a missing bundle.
+          if existing=$(gh release view "$TAG" --json assets --jq '.assets[].name'); then
+            # Rerun, or a draft prepared by hand: only add missing assets.
             echo "::warning::Release $TAG already exists; notes and state left unchanged"
-            grep -qxF "$(basename "$BUNDLE")" <<< "$assets" || gh release upload "$TAG" "$BUNDLE"
+            for file in "${files[@]}"; do
+              name=$(basename "$file")
+              grep -qxF "$name" <<< "$existing" || gh release upload "$TAG" "$file"
+            done
+            if [ "$PRERELEASE" = true ]; then
+              gh release edit "$TAG" --prerelease
+            fi
           else
-            gh release create "$TAG" --verify-tag --title "$TAG" --notes-file notes.md "$BUNDLE"
+            create_args=(--verify-tag --title "$TAG" --notes-file notes.md)
+            if [ "$PRERELEASE" = true ]; then
+              create_args+=(--prerelease)
+            fi
+            gh release create "$TAG" "${create_args[@]}" "${files[@]}"
           fi
 
   reset:
     name: Propose post-release reset
     needs: [check, publish]
+    if: needs.check.outputs.publish == 'true' && needs.check.outputs.prerelease != 'true'
     runs-on: ubuntu-24.04
     permissions: { contents: write, pull-requests: write }
     env:
       GH_TOKEN: ${{ github.token }}
-      VERSION: ${{ needs.check.outputs.version }}
+      VERSION: ${{ needs.check.outputs.metadata_version }}
       BRANCH: release-reset-${{ needs.check.outputs.version }}
     steps:
       - uses: actions/checkout@v7

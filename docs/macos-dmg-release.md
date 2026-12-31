@@ -209,7 +209,10 @@ the same version. Tag `v<version>` triggers the release workflow.
   owns a Developer ID membership.
 - Workflow: on `v*` tag → build → ad-hoc sign → DMG → attach DMG +
   sha256 to the GitHub Release (notes from `release.py`), with the
-  Gatekeeper Open Anyway note in the release body.
+  Gatekeeper Open Anyway note in the release body. Prerelease tags
+  (`vX.Y-rcN`, `vX.Y.Z-rcN`, `vX.Y-betaN`, `vX.Y-alphaN`) check NEWS
+  against the base version and `VERSION` against the tag version, and
+  publish the release as a GitHub prerelease.
 
 ## 8. Verification (definition of done)
 
